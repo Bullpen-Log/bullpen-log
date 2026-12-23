@@ -1,7 +1,7 @@
 import { Image } from 'expo-image';
 import { ProgramGrid, ProgramTile } from '~/pitch/program-tile';
 import * as WebBrowser from 'expo-web-browser';
-import { type Href, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState, type RefObject } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { MECHANICS_LEVELS } from '@/lib/mechanics/levels';
@@ -42,7 +42,10 @@ import { VELO_PROGRAM_ID } from '@/lib/mechanics/throwing-calendar';
 import { ProgramPreview } from '~/pitch/program-detail';
 import { levelLessonHref, levelPreviewHref, programPlanHref, programPreviewHref, programRoute, type ProgramRoute } from '~/pitch/program-preview';
 import { Signup as VelocitySignup, VelocityPlan, type VeloLoaded } from '~/pitch/velocity-plan';
+import { useDockShell } from '~/coach/dock-store';
 import { useVeloWrite } from '~/pitch/velocity-ui';
+import { planKey } from '~/pitch/home-training';
+import { useNoteTraining } from '~/pitch/last-training';
 
 /**
  * 투구 프로그램 전체 · 미리보기 · 실행(2026-12-22 R1, R2 실행, R4 미리보기) — 투구 탭 '투구 프로그램' 줄의 '전체'와 카드가 연다.
@@ -115,6 +118,9 @@ function WithPlan({ route, fromAll }: { route: Exclude<ProgramRoute, { kind: 'le
   /* 시작 · 다음 · 완료 뒤에는 지금 할 일(맨 위)로 올린다 — 찾아 내려가지 않게(R6) */
   const scroll = useRef<ScrollViewInstance>(null);
   const write = useWrite(plan.load, () => scroll.current?.scrollTo({ y: 0, animated: true }));
+  /* 진행 중인 프로그램의 실행 화면을 열었다(미리보기는 아니다) — 투구 홈이 마지막에 연 것을 앞에 세운다 */
+  const running = plan.fresh && route.kind === 'program' && route.view !== 'preview' && data?.active?.programId === route.program.id ? route.program.id : null;
+  useNoteTraining(running ? planKey(running) : null);
   if (route.kind === 'program' && route.view === 'preview') {
     const p = route.program;
     const mine = data?.active?.programId === p.id;
@@ -173,6 +179,7 @@ function VeloWithPlan({
   const c = usePalette();
   const velo = useScreenData<VeloLoaded>('mechanics.loadVelocityPlan', '', VELO_KEY);
   const toTop = () => scroll.current?.scrollTo({ y: 0, animated: true });
+  const owner = useDockShell().owner;
   const reload = async () => {
     await Promise.all([plan.load(), velo.load()]);
   };
@@ -196,33 +203,42 @@ function VeloWithPlan({
   /* 시작하면 종료할 지금 진행 — 지난 기록은 최근 것부터 온다 */
   const now = data?.active ?? null;
   const other = now ? { runId: now.runId, name: now.name, startedOn: now.startedOn, lastOn: data!.history.find((e) => e.runId === now.runId)?.on ?? null } : null;
+  // 첫 등록은 대화가 화면 전체를 사용한다. 운동 상세의 제목과 스크롤을 중첩하지 않는다.
+  if (!state.data && !state.failed) return <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.page }}><ActivityIndicator color={c.muted} /></View>;
+  if (data && loaded && !loaded.velo && (!legacy || switching)) {
+    return (
+      <VelocitySignup
+        key={owner}
+        program={p}
+        start={loaded.start}
+        other={other}
+        fresh={fresh}
+        write={vwrite}
+        toTop={toTop}
+        onClose={legacy ? () => setSwitching(false) : () => router.back()}
+        sync={state}
+        c={c}
+      />
+    );
+  }
   return (
     <Screen title={p.name} backLabel={fromAll ? '투구 프로그램' : '프로그램 개요'} state={state} scrollRef={scroll}>
       {data && loaded ? (
         legacy ? (
           <View style={{ gap: 20 }}>
-            {switching ? (
-              <View style={{ gap: 12 }}>
-                <ActionButton label="예전 진행 화면으로 돌아가기" tone="secondary" compact onPress={() => setSwitching(false)} />
-                <VelocitySignup program={p} start={loaded.start} other={other} fresh={fresh} write={vwrite} toTop={toTop} c={c} />
-              </View>
-            ) : (
-              <>
-                <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-                  <Text style={[s.bodyBold, { color: c.ink }]}>16주 일정으로 바꿀 수 있습니다</Text>
-                  <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
-                    날마다 정해진 투구 순서 · 세트 기록 · 휴식 타이머로 진행합니다. 바꾸면 지금 진행을 종료하고 완료 기록은 유지됩니다.
-                  </Text>
-                  <ActionButton label="16주 일정 살펴보기" tone="secondary" compact onPress={() => setSwitching(true)} />
-                </View>
-                <Detail key={p.id} program={p} plan={data} fresh={plan.fresh} write={write} c={c} />
-              </>
-            )}
+            <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+              <Text style={[s.bodyBold, { color: c.ink }]}>16주 일정으로 바꿀 수 있습니다</Text>
+              <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
+                날마다 정해진 투구 순서 · 세트 기록 · 휴식 타이머로 진행합니다. 바꾸면 지금 진행을 종료하고 완료 기록은 유지됩니다.
+              </Text>
+              <ActionButton label="16주 일정 살펴보기" tone="secondary" compact onPress={() => setSwitching(true)} />
+            </View>
+            <Detail key={p.id} program={p} plan={data} fresh={plan.fresh} write={write} c={c} />
           </View>
         ) : (
           <View style={{ gap: 20 }}>
-            <VelocityPlan program={p} loaded={loaded} other={other} fresh={fresh} write={vwrite} toTop={toTop} c={c} />
-            <ProgramFacts program={p} c={c} />
+            <VelocityPlan key="active" onClose={() => router.back()} program={p} loaded={loaded} other={other} fresh={fresh} write={vwrite} toTop={toTop} c={c} />
+            {loaded.velo ? <ProgramFacts program={p} c={c} /> : null}
           </View>
         )
       ) : null}

@@ -334,6 +334,8 @@ function dock(opts: { owner?: string | null; route?: string; tab?: string; mine?
     shown: 'circle',
     /* 가려진 화면의 동그라미는 눌리지 않는다(native/src/coach/dock.tsx dockAcceptsInput) */
     interactive: opts.interactive ?? true,
+    /* S 가 하단바 옆 제자리에 서 있다(투구 레슨 질문 칸에 가 있거나 오가는 중이 아니다) */
+    home: true,
     lastOpen: { current: 0 },
     activation: { current: 0 },
     dockNow: live,

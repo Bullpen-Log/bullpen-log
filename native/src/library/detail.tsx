@@ -2,8 +2,9 @@ import { exerciseCopy } from '~/library/exercise-copy';
 import { InstructionText } from '~/shell/instruction-text';
 import { Icon } from '~/shell/icon';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { formatPrescription } from '@/lib/exercise-meta';
+import { nativeVideoStageHeight } from '@/lib/exercise-video-state';
 import { equipmentConditions, equipmentSummary } from '@/lib/equipment-requirements';
 import { rpc } from '~/lib/rpc';
 import { TYPE, type Palette } from '~/lib/ui';
@@ -150,10 +151,21 @@ function Description({ id, c }: { id: string; c: Palette }) {
  * 영상 경로도 참고 영상도 없으면 '영상 준비 중'(분류가 나중에 촬영이어도 영상이 있으면 튼다).
  */
 type MediaItem = Pick<Exercise, 'title' | 'videoPath' | 'referenceVideoId' | 'thumbUrl' | 'aspectRatio' | 'instagram'>;
-export function DetailMedia({ item, c }: { item: MediaItem; c: Palette }) {
-  const { width } = useWindowDimensions();
+export function DetailMedia({ item, hold = false, c }: {
+  item: MediaItem;
+  /** 화면이 움직이는 동안 — 재생기를 붙이면 화면이 0.2초 멈춰(시뮬레이터 key4) 같은 높이의 빈 칸으로 기다린다 */
+  hold?: boolean;
+  c: Palette;
+}) {
+  const { width, height: windowHeight } = useWindowDimensions();
   const height = width >= 700 ? 320 : 218;
   const hasVideo = Boolean(item.videoPath || item.referenceVideoId);
+  if (hasVideo && hold)
+    return (
+      <View accessibilityLabel="영상을 불러오는 중" style={[st.media, { height: nativeVideoStageHeight(width - 32, windowHeight, item.aspectRatio, height), backgroundColor: '#000' }]}>
+        <ActivityIndicator color="#fff" />
+      </View>
+    );
   if (hasVideo) return <ExerciseVideo path={item.videoPath} referenceVideoId={item.referenceVideoId} aspectRatio={item.aspectRatio} height={height} />;
   /* 아직 찍기 전 · 인스타그램 참고 영상만 있는 운동(2026-12-09) — 인스타그램을 연다 */
   if (item.instagram) return <ExerciseMedia path={null} referenceVideoId={null} thumbUrl={null} aspectRatio={null} instagram={item.instagram} compact c={c} />;

@@ -17,6 +17,7 @@ import { thumbSource, usePathThumbs } from '~/pitch/store';
 import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { useGalleryUi } from '~/videos/filters';
+import { pickableVideos } from '~/videos/pick-scope';
 import type { PickAction } from '~/videos/gallery';
 import { FilterSheet, GridTile, MAX_FONT, tileTextHeight } from '~/videos/gallery-parts';
 import { videoOutbox } from '~/videos/outbox';
@@ -51,6 +52,7 @@ export function ComparePicker({
   confirm,
   cancelLabel = '취소, 비교로 돌아가기',
   onCancel,
+  pitchOnly = false,
 }: {
   title: string;
   /** 고정한 쪽 한 줄(예: 'A 고정 · 11월 2일') */
@@ -74,6 +76,8 @@ export function ComparePicker({
   confirm: { label: string; enabled: boolean; onPress: () => void };
   cancelLabel?: string;
   onCancel: () => void;
+  /** 투구 탭에서 연 비교 — 투구 촬영본만 보인다 */
+  pitchOnly?: boolean;
 }) {
   const c = usePalette();
   const openMenu = useChoiceMenu();
@@ -81,7 +85,8 @@ export function ComparePicker({
   const { fontScale, height, width } = useWindowDimensions();
   const fs = Math.min(Math.max(fontScale, 1), MAX_FONT);
   const compact = height < 440;
-  const { items, error, loading } = useMyVideos();
+  const { items: everything, error, loading } = useMyVideos();
+  const items = useMemo(() => everything && pickableVideos(everything, pitchOnly), [everything, pitchOnly]);
   const [ui, setUi] = useGalleryUi('pick');
   const { filter, order } = ui;
   const [text, setText] = useState(filter.text);

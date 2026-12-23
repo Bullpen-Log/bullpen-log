@@ -79,6 +79,12 @@ export const ICON_BAR = {
   occlusionGap: 2,
 } as const;
 
+/**
+ * Labeled Sinker rail (the four Pitch panes): a 26 pt glyph, a 2 pt gap and one 13 pt text line centered in the 62 pt rail.
+ * Offsets from the rail midline, for the layers that stand in for the live rail during a swap or a fold.
+ */
+export const RAIL_LABEL = { icon: -7.5, text: 14, line: 13, size: 10.5 } as const;
+
 /** Width the rail leaves for the Coach disc beside it (painted diameter plus visible gap). */
 export const ICON_BAR_RESERVE = ICON_BAR.painted + ICON_BAR.coachGap;
 
@@ -99,14 +105,15 @@ export function systemTabLiftOffset(gap: number, scale: number) {
   return Math.max(0, 18 * scale + 4 - gap);
 }
 
-export function systemTabLayout(line: number, count: number, beside: boolean, k: number, fold = 0, lift = 0): IconBarLayout {
+/** free: 0 = the Coach disc rests beside the rail, 1 = it moved into Lesson and the rail uses its space. */
+export function systemTabLayout(line: number, count: number, beside: boolean, k: number, fold = 0, lift = 0, free = 0): IconBarLayout {
   'worklet';
-  const full = Math.max(0, line - (beside ? ICON_BAR_RESERVE : 0));
+  const full = Math.max(0, line - (beside ? ICON_BAR_RESERVE * (1 - free) : 0));
   const pitch = Math.max(1, full - 30) / Math.max(1, count);
   const compact = Math.min(1, Math.max(ICON_BAR.compact, ICON_BAR.minCell / pitch));
   const scrollScale = 1 + (compact - 1) * Math.max(0, Math.min(1, k));
   const margin = (full - full * scrollScale) / 2;
-  const inset = beside ? lift * systemTabLiftOffset(ICON_BAR.coachGap + margin, scrollScale) : 0;
+  const inset = beside ? (1 - free) * lift * systemTabLiftOffset(ICON_BAR.coachGap + margin, scrollScale) : 0;
   // Both UIKit and the return touch layer use this painted frame. Folding anchors at the right.
   // A pure translation clips the opposite rim during a last-tab hold. Limit left travel
   // to 4pt and absorb the rest uniformly, keeping the right edge clear of Coach.
@@ -160,12 +167,12 @@ export function iconBarCompactX(railWidth: number, count: number): number {
  * line = row width that holds rail + gap + Coach; k = compact progress 0..1.
  * 축소할 때 하단바는 자기 중심에서 양쪽으로 줄고 코치는 자기 위치에 머문다.
  */
-export function iconBarLayout(line: number, count: number, beside: boolean, k: number): IconBarLayout {
+export function iconBarLayout(line: number, count: number, beside: boolean, k: number, free = 0): IconBarLayout {
   'worklet';
   const P = ICON_BAR.painted;
   const t = Math.max(0, Math.min(1, k));
   const scaleY = 1 + (ICON_BAR.compact - 1) * t;
-  const railWidth0 = Math.max(0, beside ? line - ICON_BAR_RESERVE : line);
+  const railWidth0 = Math.max(0, beside ? line - ICON_BAR_RESERVE * (1 - free) : line);
   const scaleX = 1 + (iconBarCompactX(railWidth0, count) - 1) * t;
   const railWidth = railWidth0 * scaleX;
   const railHeight = P * scaleY;
@@ -208,11 +215,12 @@ export function contentBarIntent(dx: number, dy: number, tapped: boolean): boole
  * visible gap (4 pt) to the Coach disc, even when the finger pushes past the last tab; the far end may overhang the rail
  * like the system tab bar does.
  */
-export function iconBarLensCenter(g: IconBarLayout, position: number, w: number, beside: boolean): number {
+export function iconBarLensCenter(g: IconBarLayout, position: number, w: number, beside: boolean, hasBack = false): number {
   'worklet';
   const cx = g.railLeft + g.pad + (position + 0.5) * g.cell;
-  if (!beside) return cx;
-  return Math.min(cx, g.discLeft - ICON_BAR.coachGap / 2 - w / 2);
+  const center = hasBack ? Math.max(cx, w / 2 - ICON_BAR.coachGap / 2) : cx;
+  if (!beside) return center;
+  return Math.min(center, g.discLeft - ICON_BAR.coachGap / 2 - w / 2);
 }
 
 // UIKit's pressed glass already covers about a quarter of the compact-to-full
@@ -247,4 +255,19 @@ export function pitchSwapBlend(from: ReturnType<typeof pitchSwapGeometry>, to: R
     glyphSize: from.glyphSize * (1 - weight) + to.glyphSize * weight,
     lensInset: from.lensInset * (1 - weight) + to.lensInset * weight,
   };
+}
+
+// Keep the four native items when possible, then fall back to the custom
+// rail. Even on narrow phones the detached exit keeps a 44 pt target.
+export function pitchLead(available: number) {
+  'worklet';
+  return Math.max(ICON_BAR.minCell + ICON_BAR.coachGap, Math.min(ICON_BAR_RESERVE, available - 220));
+}
+
+// The exit disc trails the rail edge and retracts before the rail closes.
+export function pitchSplit(progress: number, entering: boolean) {
+  'worklet';
+  const t = entering ? progress : 1 - progress;
+  const offset = t * t * (3 - 2 * t);
+  return { offset, reveal: offset * offset };
 }

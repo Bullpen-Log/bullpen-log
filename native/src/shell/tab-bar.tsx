@@ -12,7 +12,8 @@ import { Icon, type IconName } from '~/shell/icon';
 import { LOCK_DIM, LockBadge } from '~/shell/locked';
 import { enabledMotion, glassTapPulse } from './glass-feedback';
 import { useReduceTransparency, useTabReduceMotion } from './tab-motion-preference';
-import { sinkerBarCompact, setSystemTabs } from './tab-bar-compact';
+import { lessonRail } from '~/coach/dock-lesson';
+import { sinkerBarCompact, sinkerLessonDock, setSystemTabs } from './tab-bar-compact';
 import { ICON_BAR, TAB_MOTION, iconBarHoldGrowth, iconBarLayout, iconBarLensCenter, iconBarPaintedBottom, tabDragPosition, tabIndexAt, tabReleaseIndex } from './tab-bar-motion';
 
 /** Sinker rail centerline inside its 62 pt box. */
@@ -194,8 +195,10 @@ export function TabBar({
   accent,
   frosted = false,
   compact,
+  labels = false,
   onExpand,
   popTo = null,
+  lead = 0,
   trail = 0,
 }: {
   tabs: ShellTab[];
@@ -218,12 +221,16 @@ export function TabBar({
   frosted?: boolean;
   /** Sinker main bar. Other tab bars keep their existing labels and material. */
   compact?: boolean;
+  /** Short names under the icons of the Sinker rail (the four Pitch panes). */
+  labels?: boolean;
   onExpand?: () => void;
   /**
    * 오른쪽에 비워 둘 폭(사이 8 포함) — AI 코치 S 가 하단바 오른쪽 끝 옆에 선다(2026-12-07 R3, coach/dock-model.ts dockBarReserve). 하단바 줄(최대 448)
    * 안에서 알약이 그만큼 좁아진다. 0 이면 예전 그대로
    */
   trail?: number;
+  /** Width reserved for a separate Pitch exit, including its gap. */
+  lead?: number;
 }) {
   const c = usePalette();
   const theme = useTheme();
@@ -246,7 +253,7 @@ export function TabBar({
    */
   const { width: win, height: winH } = useWindowDimensions();
   const [width, setWidth] = useState(
-    () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0) - trail
+    () => Math.min(win - Math.max(20, inset.left) - Math.max(20, inset.right), LINE_MAX) - (back ? BACK + BACK_GAP : 0) - trail - lead
   );
   const cell = width > 0 ? (width - PAD * 2) / Math.max(1, tabs.length) : 0;
   const reduce = useTabReduceMotion();
@@ -433,7 +440,7 @@ export function TabBar({
      */
     if (e.touches.length > 1 || cell <= 0 || tabs.length === 0) return;
     /* Sinker rail: the surface covers the visible rail, and its cells start after the selection inset */
-    const visible = iconOnly ? iconBarLayout(line, count, beside, cp.get()) : null;
+    const visible = iconOnly ? iconBarLayout(line, count, beside, cp.get(), lessonRail(sinkerLessonDock.get())) : null;
     const vcell = visible ? visible.cell : cell;
     const x = visible ? e.locationX - visible.pad : e.locationX;
     const target = tabIndexAt(x, vcell, tabs.length);
@@ -535,7 +542,7 @@ export function TabBar({
    * 축소는 하단바 중심을 기준으로 한다. 길게 누를 때는 코치를 가리지 않도록 주로 왼쪽으로 커진다.
    */
   const railStyle = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, cp.value);
+    const g = iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value));
     const grow = iconBarHoldGrowth(lift.value);
     const lead = grow.lead * g.scaleY;
     const trailGrow = (beside ? grow.trail : grow.lead) * g.scaleY;
@@ -544,7 +551,7 @@ export function TabBar({
   });
   /* Resting selection: the tab cell's width, equal insets, rounded ends from its own height */
   const iconLensStyle = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, cp.value);
+    const g = iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value));
     return {
       left: g.railLeft + g.pad + pos.value * g.cell,
       top: ICON_MID - g.selection / 2,
@@ -559,15 +566,15 @@ export function TabBar({
   const rimStyle = useAnimatedStyle(() => ({ opacity: 1 - lift.value * shown.value }));
   /* Held lens: one clear glass capsule, about 1.23 x 1.30 of the resting selection, centered on the rail midline */
   const iconGlassLensStyle = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, cp.value);
+    const g = iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value));
     const w = g.cell * (1 + (ICON_BAR.holdLiftX - 1 + 0.06 * speed.value) * lift.value);
     const h = g.selection * (1 + (ICON_BAR.holdLiftY - 1 - 0.06 * speed.value) * lift.value);
-    const cx = iconBarLensCenter(g, pos.value, w, beside);
+    const cx = iconBarLensCenter(g, pos.value, w, beside && sinkerLessonDock.value < 0.5, lead > 0);
     return { left: cx - w / 2, top: ICON_MID - h / 2 + dragY.value, width: w, height: h };
   });
   /* 터치 영역은 보이는 하단바를 따라가고 오른쪽에 4pt 여유를 둔다. */
   const iconSurfaceStyle = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, cp.value);
+    const g = iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value));
     return {
       left: g.railLeft,
       width: g.railWidth + (beside ? ICON_BAR.coachGap / 2 : 0),
@@ -657,8 +664,8 @@ export function TabBar({
       return (
         <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: gap, paddingHorizontal: 20 }]}>
           <View pointerEvents="box-none" style={styles.line}>
-            <View style={styles.iconBox} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-              <SystemTabBar key={keys} tabs={tabs} active={active} line={line} beside={beside} compact={cp}
+            <View style={[styles.iconBox, { marginLeft: lead }]} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+              <SystemTabBar lead={lead} key={keys} labels={labels} tabs={tabs} active={active} line={line} beside={beside} compact={cp}
                 gap={gap} light={theme === 'light'} on={col.on} choose={choose} />
             </View>
             {trail > 0 ? <View pointerEvents="none" style={{ width: trail - BACK_GAP }} /> : null}
@@ -683,7 +690,7 @@ export function TabBar({
            * selection] -> tab artwork -> touch surface. Artwork stays above the lens so glyphs are never distorted.
            * The container is needed: a clear GlassView stacked on another GlassView renders as a flat gray pill (no refraction).
            */}
-          <View style={styles.iconBox} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          <View style={[styles.iconBox, { marginLeft: lead }]} pointerEvents="box-none" onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
             <Animated.View pointerEvents="none" style={[styles.iconPiece, { boxShadow: shadowCss }, railStyle]} />
             <GlassContainer spacing={0} pointerEvents="none" style={StyleSheet.absoluteFill}>
             <Animated.View pointerEvents="none" style={[styles.iconPiece, railStyle]}>
@@ -736,7 +743,7 @@ export function TabBar({
                         }}
                         style={[styles.iconHit, t.locked && t.lockReason !== 'beta' && { opacity: 0.55 }]}
                       >
-                        <TabFace iconOnly rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
+                        <TabFace iconOnly={!labels} rebound={rebound} tab={t} i={k} preview={preview} lift={lift} onColor={col.on} offColor={col.off} />
                       </Pressable>
                     </IconCell>
                   );
@@ -843,10 +850,10 @@ const styles = StyleSheet.create({
  */
 function IconCell({ k, line, count, beside, cp, children }: { k: number; line: number; count: number; beside: boolean; cp: SharedValue<number>; children: ReactNode }) {
   const frame = useAnimatedStyle(() => {
-    const g = iconBarLayout(line, count, beside, cp.value);
+    const g = iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value));
     return { left: g.railLeft + g.pad + k * g.cell, top: ICON_MID - g.selection / 2, width: g.cell, height: g.selection };
   });
-  const art = useAnimatedStyle(() => ({ transform: [{ scale: iconBarLayout(line, count, beside, cp.value).glyph }] }));
+  const art = useAnimatedStyle(() => ({ transform: [{ scale: iconBarLayout(line, count, beside, cp.value, lessonRail(sinkerLessonDock.value)).glyph }] }));
   return (
     <Animated.View style={[styles.iconPiece, { zIndex: 2 }, frame]}>
       <Animated.View style={[{ flex: 1 }, art]}>{children}</Animated.View>

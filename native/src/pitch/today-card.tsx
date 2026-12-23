@@ -197,12 +197,9 @@ export function PitchTodayCard({
   );
 }
 
-/** 진행 중인 스로잉 프로그램 한 줄 — 없으면 null(프로그램 줄 · 이어하기 단추를 안 그린다) */
-export type HomeProgram = { title: string; done: number; total: number };
-
 /**
  * 투구 탭 홈 맨 위 카드(2026-12-20 김민 확정 시안 16) — 세 칸(팔 상태 · 부하 지수 · 마지막 투구) + 주 단추.
- * 스로잉 프로그램이 진행 중이면 같은 카드 안에 진행 줄을 넣고 단추를 [이어하기 | 투구 기록] 둘로 — 프로그램이 있든 없든 카드 자리 · 모양이 같다.
+ * 진행 중인 훈련은 바로 밑 '투구 프로그램' 사진 카드로 옮겼다(PITCH-FOUR-02-R1 — home-pane.tsx).
  * 글자는 다섯 단계(28 · 20 · 17 · 15 · 13)만, 한 줄은 한 크기. 주의 · 위험만 까닭 한 줄(안전 문장은 숨기지 않는다).
  * 기록 단추의 뜻은 PitchTodayCard 와 같다: 안 남긴 측정이 있으면 '측정한 N구 기록에 반영', 오늘 남겼으면 '오늘 기록 보기'.
  */
@@ -210,15 +207,11 @@ export function PitchHomeCard({
   today,
   logs = null,
   state,
-  program,
-  onProgram,
   onRecords,
 }: {
   today: string;
   logs?: PitchLog[] | null;
   state: PitchTodayState;
-  program: HomeProgram | null;
-  onProgram: () => void;
   onRecords?: () => void;
 }) {
   const c = usePalette();
@@ -264,27 +257,7 @@ export function PitchHomeCard({
           {current.status.headline}
         </Text>
       ) : null}
-      {program ? (
-        <View style={[home.program, { borderTopColor: c.line }]} accessible accessibilityLabel={`진행 중인 프로그램 ${program.title}, ${program.total}회 중 ${program.done}회 마침`}>
-          <View style={home.programHead}>
-            <Text style={[home.title, { color: c.ink }]}>{program.title}</Text>
-            <Text style={[home.unit, { color: c.muted }]}>{`${program.done} / ${program.total}회`}</Text>
-          </View>
-          <View style={home.segs}>
-            {Array.from({ length: program.total }, (_, i) => (
-              <View key={i} style={[home.seg, { backgroundColor: i < program.done ? c.action : c.line, opacity: i === program.done ? 0.55 : 1 }, i === program.done && { backgroundColor: c.action }]} />
-            ))}
-          </View>
-        </View>
-      ) : null}
-      {program ? (
-        <View style={home.buttons}>
-          <ActionButton label="이어하기" icon="play" onPress={onProgram} style={home.grow} />
-          <ActionButton label={recordLabel} icon={logged ? 'chevron-right' : 'plus'} tone="secondary" onPress={record} style={pending ? home.grow : home.side} />
-        </View>
-      ) : (
-        <ActionButton label={recordLabel} icon={logged ? 'chevron-right' : 'plus'} tone={logged ? 'secondary' : 'primary'} onPress={record} />
-      )}
+      <ActionButton label={recordLabel} icon={logged ? 'chevron-right' : 'plus'} tone={logged ? 'secondary' : 'primary'} onPress={record} />
       {!current && failed ? <Text style={[home.label, { color: c.muted }]}>오늘 기록을 불러오지 못했어요</Text> : null}
     </Animated.View>
   );
@@ -301,14 +274,6 @@ const home = StyleSheet.create({
   unit: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
   dot: { width: 8, height: 8, borderRadius: 4, alignSelf: 'center', marginRight: 2 },
   why: { fontSize: 15, lineHeight: 20, fontWeight: '600', marginTop: -2 },
-  program: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 14, gap: 10 },
-  programHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 },
-  title: { fontSize: 17, lineHeight: 22, fontWeight: '600', letterSpacing: -0.2, flexShrink: 1 },
-  segs: { flexDirection: 'row', gap: 3 },
-  seg: { flex: 1, height: 6, borderRadius: 3 },
-  buttons: { flexDirection: 'row', gap: 10 },
-  grow: { flex: 1 },
-  side: { flexBasis: 132, flexGrow: 0 },
 });
 
 const styles = StyleSheet.create({

@@ -1,40 +1,27 @@
-import { type Href } from 'expo-router';
-import { pushOpen } from '~/shell/release';
-import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, type ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PRESSED, SPACE, usePalette } from '~/lib/ui';
+import { usePalette } from '~/lib/ui';
 import { Icon } from '~/shell/icon';
-import { PageHead, ScreenName, Segmented } from '~/shell/heading';
-import { PitchSeg } from '~/pitch/seg';
-import type { PitchPane } from './navigation';
-import { recordsHref } from '~/records/intent';
-import { ComparePickBar, LogList } from './log-list';
-import { MonthGrid } from './month-grid';
-import { PitchDayPanel } from './day-panel';
-import { PitchHomeCard, usePitchTodayState } from './today-card';
-import { DrillRow, FixPanel, GuidePanel, LessonTools, ProgramRail, WithLessonProgram } from './lesson-panels';
-import { monthOf, reloadFeatured, reloadNoteDays, useAllLogs, useDayThumbs, useMonth, useNoteDays } from './store';
-
-import { READABLE_WIDE, columnCell, columnRow, useColumns } from '~/lib/layout';
-import { useOnTabActive, useRetapTop } from '~/shell/tab-pager';
-import { useTabIntent } from '~/shell/tab-intent';
-import { useMenu } from '~/shell/menu-store';
 import { MenuButton } from '~/shell/menu-button';
+import { useTabActive } from '~/shell/tab-pager';
+import { DrillsPane } from './drills/pane';
+import { PitchHomePane } from './home-pane';
+import { LessonPane } from './lesson/pane';
+import { MyVideosPane } from './my-videos-pane';
+import type { PitchPane } from './navigation';
+import { PitchPaneFrame } from './pane';
+import { usePitchInnerCount } from './pitch-back';
 
 /**
- * 투구 탭(앱 화면) — 첫 화면과 투구 기록이 이 판 하나를 나눠 쓴다(2026-10-20 김민: 종목 홈 추가).
- * 홈('투구', /videos): 2026-10-29 확정 디자인 '소프트 솔리드 툴 도크' — 제목 · 메뉴, 오늘 날짜 · 팔 상태, 도구 도크(3D 동작 분석 · 구속 측정 · ABS),
- * 오늘 투구 카드(투구 · 휴식 기록), 최근 투구. 트레이닝 · 암케어 · 메카닉은 트레이닝 탭, 운동 영상 · 투구 드릴은 트레이닝 탭 · 더보기로 옮겼다.
- * 투구 영상(/videos?view=videos, 웹이 스스로 연 옛 ?view=log 도): 찾기 · 달력(그날 공 수 · 영상 점) + 목록(2분할 비교) · 지난 영상 가져오기 ·
- * 구속 측정 관리자. 날짜를 누르면 그날 화면(/pitch/[date]). 남긴 기록 읽기(오늘 기록 보기 · 최근 투구 · 전체)는 기록 탭으로(PITCH-RECORDS-MINIMAL01 R2).
- * 웹 투구 탭(app/(app)/videos)과 같은 규칙.
+ * 투구 탭(앱 화면) — 투구 홈 · 드릴 영상 · 레슨 · 내 영상(PITCH-FOUR-02-R1). 하단바 네 칸이 이 안의 판을 바꾼다(주소 · 판 고르기는 app/index.tsx).
+ * 한 번 연 판은 붙여 두어 굴린 자리 · 검색 · 고른 것이 남는다(pane.tsx). 남긴 기록 읽기는 기록 탭, 날짜별 투구 영상 달력은 내 영상 안에 있다.
  */
-export function PitchExit({ onExit }: { onExit: () => void }) {
+export function PitchExit({ onExit, inside = false }: { onExit: () => void; /** 투구 안에서 한 걸음 뒤로 갈 곳이 있다 */ inside?: boolean }) {
   const c = usePalette();
-  // The shell collapses the dock on content taps. Exit restores its own size.
+  // The shell collapses the dock on content taps. Keep the fallback exit independent of it.
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel="투구 나가기"
+    <Pressable accessibilityRole="button" accessibilityLabel={inside ? '뒤로' : '투구 나가기'}
       onTouchStart={event => event.stopPropagation()}
       testID="pitch-exit" onPress={onExit} style={styles.exit}>
       <View style={[styles.exitFace, { backgroundColor: c.chip }]}>
@@ -44,259 +31,99 @@ export function PitchExit({ onExit }: { onExit: () => void }) {
   );
 }
 
+type Shown = PitchPane | 'videos';
+
 export function PitchTab({
   sharedHeader = false,
   pane,
   onPane,
   onExit,
+  onLeave,
   today,
   bottom,
   onWeb,
   onTab,
   log = false,
   recordsTab = false,
+  drills = true,
 }: {
   sharedHeader?: boolean;
   pane: PitchPane;
   onPane: (pane: PitchPane) => void;
-  onExit: () => void;
+  /** 위 막대의 뒤로 — 열린 것 → 투구 홈 → 싱커 홈. 하단바 왼쪽의 나가기 단추가 보이면 그쪽이 맡아 주지 않는다(하단바가 없거나 자판에 덮일 때만) */
+  onExit?: () => void;
+  /** 투구를 나가 싱커 홈으로 */
+  onLeave: () => void;
   today: string;
   bottom: number;
   onWeb: (href: string) => void;
   onTab: (href: string) => void;
+  /** 내 영상(주소 ?view=videos) */
   log?: boolean;
   /** 하단 탭에 기록이 따로 있는가(판 15 사이트 탭) — 있으면 옛 [투구 | 기록] 고르개를 숨긴다 */
   recordsTab?: boolean;
+  /** 드릴 목록을 볼 수 있는 계정 — 아니면 드릴 영상 · 레슨을 붙이지 않는다(서버도 막는다) */
+  drills?: boolean;
 }) {
-  const c = usePalette();
   const inset = useSafeAreaInsets();
-  /* [캘린더 | 목록] — 웹 투구 탭 고르개(pitch-log-heading.tsx PITCH_VIEW_OPTIONS). 찾기는 목록에만(웹 video-gallery 와 같다) */
-  const [view, setView] = useState<'calendar' | 'list'>('calendar');
-  /*
-   * 관리자 칸은 사이트가 보낸 메뉴로 — 웹 visibleGroups 가 역할 · 권한(lib/permissions.ts)으로 거른 항목이 있으면 보인다(준관리자도, 2026-10-20).
-   * 옛 사이트(메뉴에 없음)면 isAdmin 으로
-   */
-  const menu = useMenu();
-  const hasMenu = (href: string) => menu.groups.some((g) => g.items.some((i) => i.href === href));
-  const canVelocityAdmin = hasMenu('/admin/velocity') || menu.isAdmin === true;
-  /* 오늘 투구 · 팔 상태 — 홈 맨 위 카드가 쓴다(주의 · 위험이면 카드 안에 까닭 한 줄) */
-  const todayState = usePitchTodayState(today);
-  /* 투구 탭 = 투구 레슨: [홈 | 가이드 | 교정]. 교정의 단계 칩은 가이드의 '문제'에서 넘어올 때 골라진다 */
-  const [fixStep, setFixStep] = useState<string | null>(null);
-  const [month, setMonth] = useState(monthOf(today));
-  const [monthSettled, setMonthSettled] = useState(false);
-  /* 고른 날 — 밑에 그날 칸(웹 video-calendar). 펴지면 320ms 뒤 화면 밖이면 굴려 보인다 */
-  const [selected, setSelected] = useState<string | null>(null);
-  const panelY = useRef(0);
-  /*
-   * 넓은 창(아이패드 가로)의 기록 — 왼쪽 달력 · 목록, 오른쪽 고른 날 칸(목록에서 줄을 누르면 그날 화면을 덮어 열지 않고 오른쪽에). 좁으면 예전처럼
-   * 달력 밑에 그날 칸 · 목록 줄은 그날 화면(2026-10-26 아이패드 점검). 고른 날은 창 크기를 바꿔도 남는다.
-   */
-  const cols = useColumns();
-  const rowY = useRef(0);
-  const viewH = useRef(0);
-  const scrollY = useRef(0);
-  // 홈은 달력에서 고른 과거 달과 별개로 오늘의 달을 읽으며 같은 달을 중복 요청하지 않는다.
-  const { logs, error, reload } = useMonth(log ? month : monthOf(today));
-  const home = { logs, error, reload };
-  // 홈에는 영상 썸네일이 없다. 달력에 들어갔을 때만 장면을 준비한다.
-  const thumbs = useDayThumbs(log ? logs : null);
-  /* 탭을 옮겼다 돌아오면 새로 받는다(판은 붙어 있다) */
-  useOnTabActive(() => void Promise.all([reload(), reloadFeatured(), reloadNoteDays()]));
-  const notes = useNoteDays();
-  /* 홈 그날 칸의 '투구 탭에서 보기' — 달력이 그날을 연 채로(웹 /videos?date=) */
-  useTabIntent('pitch', (d) => {
-    setView('calendar');
-    setMonthSettled(true);
-    setMonth(monthOf(d));
-    setSelected(d);
-  });
-  /* 처음 펼 달 — 이번 달에 기록이 없으면 가장 최근에 기록을 남긴 달(웹 video-calendar). 한 번 정했거나 달을 직접 옮겼으면 안 건드린다 */
-  const needLatest = !monthSettled && logs?.length === 0;
-  const all = useAllLogs((log && view === 'list') || needLatest);
-  if (!monthSettled && logs?.length) setMonthSettled(true);
-  if (needLatest && all.logs) {
-    setMonthSettled(true);
-    const latest = all.logs.reduce((m, l) => (l.date > m ? l.date : m), '');
-    if (latest && monthOf(latest.slice(0, 10)) !== month) setMonth(monthOf(latest.slice(0, 10)));
+  const inner = usePitchInnerCount();
+  /* 투구를 떠날 때마다 하나씩 — 판들이 열어 둔 상세를 접는다 */
+  const tab = useTabActive();
+  const [here, setHere] = useState(tab);
+  const [visit, setVisit] = useState(0);
+  if (here !== tab) {
+    setHere(tab);
+    if (!tab) setVisit(visit + 1);
   }
-  /* 지금 탭(투구)을 다시 누르면 맨 위로 */
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  useRetapTop(() => scrollRef.current?.scrollTo({ y: 0, animated: true }));
-  /* 한 스크롤 뷰를 공유하므로 하단바로 판을 바꿀 때마다 처음부터 보인다. */
-  useEffect(() => scrollRef.current?.scrollTo({ y: 0, animated: false }), [log, pane]);
+  const now: Shown = log ? 'videos' : pane;
+  const [seen, setSeen] = useState<readonly Shown[]>([now]);
+  if (!seen.includes(now)) setSeen([...seen, now]);
+  /* 열람이 막히면(출시 정책 · 계정 상태가 바뀜) 열어 둔 드릴 판도 치우고 투구 홈으로 */
+  const shut = !drills && (pane === 'drills' || pane === 'lesson');
   useEffect(() => {
-    if (!selected) return;
-    const t = setTimeout(() => {
-      /* 칸 위치는 오른쪽 열 기준이라 대략 — 밑으로 잘리면 그 칸 머리가 화면 위쪽에 오게 */
-      /* 넓으면 그날 칸이 오른쪽 위라 굴릴 것 없다 */
-      if (cols.two) return;
-      const top = rowY.current + panelY.current;
-      if (top + 160 > scrollY.current + viewH.current) scrollRef.current?.scrollTo({ y: Math.max(0, top - 80), animated: true });
-    }, 320);
-    return () => clearTimeout(t);
-  }, [selected, cols.two]);
-  const dayLogs = (day: string) => ((view === 'list' ? all.logs : logs) ?? []).filter((l) => l.date.slice(0, 10) === day);
+    if (shut) onPane('home');
+  }, [shut, onPane]);
 
   return (
     <View style={{ flex: 1 }}>
-    {!sharedHeader && (
-      <View style={{ paddingTop: inset.top, paddingHorizontal: 14 }}>
-        <View style={styles.localHeader}>
-          <PitchExit onExit={onExit} />
-          <MenuButton />
+      {!sharedHeader && (
+        <View style={{ paddingTop: inset.top, paddingHorizontal: 14 }}>
+          <View style={styles.localHeader}>
+            {onExit ? <PitchExit onExit={onExit} inside={now !== 'home' || inner > 0} /> : <View />}
+            <MenuButton />
+          </View>
         </View>
-      </View>
-    )}
-    <ScrollView
-      ref={scrollRef}
-      onLayout={(e) => (viewH.current = e.nativeEvent.layout.height)}
-      onScroll={(e) => (scrollY.current = e.nativeEvent.contentOffset.y)}
-      scrollEventThrottle={32}
-      style={{ flex: 1, backgroundColor: c.page }}
-      contentContainerStyle={[
-        { paddingTop: 12, paddingBottom: bottom + 24, paddingHorizontal: SPACE.side, gap: SPACE.gap },
-        READABLE_WIDE,
-      ]}
-    >
-      {log ? (
-        <>
-          {/* 지난 영상 가져오기는 드물게 쓰여 머리 오른쪽 작은 알약으로(2026-10-21 김민: 달력 위 큰 칸이 첫 시야를 차지했다) */}
-          <PageHead title="투구 영상">
-            {/* 내 영상(즐겨찾기 · 비교 재료) — 기록 탭 아래 바로가기 카드를 걷어 투구 영상 머리로(PITCH-RECORDS-MINIMAL01 R2) */}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="내 영상"
-              onPress={() => pushOpen('/my-videos' as Href)}
-              hitSlop={4}
-              style={({ pressed }) => [styles.iconPill, { backgroundColor: c.chip }, pressed && PRESSED]}
-            >
-              <Icon name="clapperboard" size={18} color={c.link} />
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="지난 영상 가져오기"
-              onPress={() => pushOpen('/pitch/import' as Href)}
-              style={({ pressed }) => [styles.importBtn, { backgroundColor: c.chip }, pressed && PRESSED]}
-            >
-              <Icon name="film" size={16} color={c.link} />
-              <Text style={{ color: c.ink, fontSize: 15, fontWeight: '600' }}>가져오기</Text>
-            </Pressable>
-          </PageHead>
-          {/* 관리자는 셋째 칸 '구속 측정 관리자'(웹 videos-client VELOCITY_ADMIN_OPTION) — 누르면 그 화면으로 가고 고른 보기는 그대로 */}
-          <Segmented<'calendar' | 'list' | 'velocity'>
-            label="기록 보기 방식"
-            options={[
-              { value: 'calendar', label: '캘린더' },
-              { value: 'list', label: '목록' },
-              ...(canVelocityAdmin ? [{ value: 'velocity' as const, label: '구속 측정 관리자' }] : []),
-            ]}
-            value={view}
-            onChange={(v) => (v === 'velocity' ? pushOpen('/admin/velocity?from=pitch' as Href) : setView(v))}
-          />
-          <View
-            onLayout={(e) => {
-              cols.onLayout(e);
-              rowY.current = e.nativeEvent.layout.y;
-            }}
-            style={columnRow(cols.two, SPACE.section)}
-          >
-          <View style={columnCell(cols.two, 3, SPACE.gap)}>
-          {view === 'calendar' ? (
-            <>
-              {error && !logs ? <Text style={{ color: c.danger, fontSize: 15 }}>{error}</Text> : null}
-              <MonthGrid
-                video
-                thumbs={thumbs}
-                notes={notes}
-                month={month}
-                today={today}
-                logs={logs}
-                selected={selected}
-                onMonth={(m) => {
-                  setMonthSettled(true);
-                  setMonth(m);
-                  setSelected(null);
-                }}
-                onDay={(day) => setSelected((cur) => (cur === day ? null : day))}
-              />
-              {/* 날을 누르면 밑에 그날 칸이 펴진다(웹 video-calendar DayPanel) — 같은 날을 다시 누르면 닫힘 */}
-              {selected && !cols.two ? (
-                <View onLayout={(e) => (panelY.current = e.nativeEvent.layout.y)}>
-                  <PitchDayPanel key={selected} date={selected} logs={dayLogs(selected)} />
-                </View>
-              ) : null}
-            </>
-          ) : (
-            <LogList
-              logs={all.logs}
-              today={today}
-              onReveal={(y) => scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + y - inset.top - 72), animated: true })}
-              openDate={cols.two ? selected : null}
-              onOpenDate={cols.two ? setSelected : undefined}
-            />
-          )}
-          </View>
-          {/* 오른쪽 칸 — 넓을 때만 고른 날(View 는 늘 둔다 — 창 크기를 바꿔도 달력 · 목록이 새로 붙지 않게) */}
-          <View style={columnCell(cols.two, 2, SPACE.gap)}>
-            {!cols.two ? null : selected ? (
-              <PitchDayPanel key={selected} date={selected} logs={dayLogs(selected)} full />
-            ) : (
-              <View style={[styles.pickHint, { backgroundColor: c.card }]}>
-                <Text style={{ color: c.muted, fontSize: 15, textAlign: 'center' }}>{view === 'list' ? '목록에서 줄을 고르면' : '달력에서 날을 고르면'} 그날 기록이 여기 보여요.</Text>
-              </View>
-            )}
-          </View>
-          </View>
-        </>
-      ) : (
-        <>
-          <ScreenName title={pane === 'guide' ? '투구 가이드' : pane === 'fix' ? '투구 교정' : '투구'} />
-          {recordsTab ? null : <PitchSeg value="/videos" onTab={onTab} />}
-          {pane === 'home' ? (
-            /* 홈 — 오늘 투구 카드(진행 중 프로그램이 있으면 같은 카드 안에) → 3D 동작 분석 · 영상 비교 → 스로잉 프로그램 → 드릴 영상 */
-            <WithLessonProgram>
-              {(program) => (
-                <>
-                  <PitchHomeCard
-                    today={today}
-                    logs={home.logs}
-                    state={todayState}
-                    program={program}
-                    onProgram={() => pushOpen('/training-mechanics' as Href)}
-                    onRecords={() => onWeb(recordsHref({ date: today, category: 'pitch' }))}
-                  />
-                  <LessonTools compact={!!program} />
-                  <ProgramRail active={program ? program.title.split(' ')[0] : null} compact={!!program} />
-                  <DrillRow />
-                </>
-              )}
-            </WithLessonProgram>
-          ) : pane === 'guide' ? (
-            <GuidePanel
-              onProblems={(key) => {
-                setFixStep(key);
-                onPane('fix');
-              }}
-            />
-          ) : (
-            <FixPanel step={fixStep} onStep={setFixStep} />
-          )}
-        </>
       )}
-    </ScrollView>
-    {/* 2분할 비교 고르는 중 — 하단 탭 위에 뜬 막대(웹 video-gallery) */}
-    {log && view === 'list' ? <ComparePickBar bottom={bottom + 12} /> : null}
+      <View style={styles.panes}>
+        {seen.includes('home') ? (
+          <PitchPaneFrame on={now === 'home'}>
+            <PitchHomePane today={today} bottom={bottom} recordsTab={recordsTab} onWeb={onWeb} onTab={onTab} />
+          </PitchPaneFrame>
+        ) : null}
+        {drills && seen.includes('drills') ? (
+          <PitchPaneFrame on={now === 'drills'}>
+            <DrillsPane bottom={bottom} visit={visit} />
+          </PitchPaneFrame>
+        ) : null}
+        {drills && seen.includes('lesson') ? (
+          <PitchPaneFrame on={now === 'lesson'}>
+            <LessonPane today={today} bottom={bottom} visit={visit} onDrills={() => onPane('drills')} onTab={onTab} />
+          </PitchPaneFrame>
+        ) : null}
+        {seen.includes('videos') ? (
+          <PitchPaneFrame on={now === 'videos'}>
+            <MyVideosPane today={today} bottom={bottom} visit={visit} onLeave={onLeave} />
+          </PitchPaneFrame>
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  pickHint: { borderRadius: 20, paddingHorizontal: 20, paddingVertical: 28 },
+  /* 옆으로 비켜 둔 판이 화면 밖에서 보이지 않게 */
+  panes: { flex: 1, overflow: 'hidden' },
   localHeader: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   exit: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   exitFace: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  /* 머리 오른쪽 '가져오기' 알약 — '분석' 알약(AnalysisPill)과 같은 44 */
-  iconPill: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  importBtn: { minHeight: 44, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16 },
 });

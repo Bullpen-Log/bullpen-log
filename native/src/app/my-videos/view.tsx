@@ -44,7 +44,8 @@ export default function MyVideoScreen() {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const dockPad = useDockBottom(inset.bottom + 32);
-  const { path } = useLocalSearchParams<{ path: string }>();
+  /* scope=pitch — 투구 탭의 내 영상에서 열었다(비교할 영상도 투구만) */
+  const { path, scope } = useLocalSearchParams<{ path: string; scope?: string }>();
   const list = useMyVideos();
   const v = path ? findMyVideo(path) : null;
   const featured = useFeatured();
@@ -147,8 +148,8 @@ export default function MyVideoScreen() {
     });
   };
   const compare = () => {
-    startPickUi();
-    router.push({ pathname: '/pitch/compare' as never, params: { a: v.path, src: 'my-videos' } });
+    startPickUi(scope === 'pitch' ? 'pitch' : 'main');
+    router.push({ pathname: '/pitch/compare' as never, params: { a: v.path, src: 'my-videos', ...(scope === 'pitch' ? { scope } : {}) } });
   };
 
   return (

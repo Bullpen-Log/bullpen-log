@@ -141,14 +141,15 @@ t('share text is public name and line only; hero art', () => {
   assert.equal(heroOf('intro'), 'mechanics');
 });
 
-t('rail, combined list and screen use preview routes and the approved name', () => {
-  const rail = readFileSync('native/src/pitch/lesson-panels.tsx', 'utf8');
+t('Pitch home, combined list and screen use preview routes and the approved name', () => {
+  /* 투구 홈은 진행 중인 훈련 한 장 + 전체(PITCH-FOUR-02-R1) — 카드 열한 장은 전체 화면(programs.tsx)에 있다 */
+  const home = readFileSync('native/src/pitch/home-pane.tsx', 'utf8');
   const screen = readFileSync('native/src/app/training-mechanics/programs.tsx', 'utf8');
-  assert.match(rail, /levelPreviewHref\(l\.key\)/);
-  assert.match(rail, /programPreviewHref\(p\.id\)/);
-  assert.ok(!/['>]스로잉 프로그램/.test(rail), 'rail visible/a11y labels renamed');
-  assert.match(rail, /label="투구 프로그램"/);
-  assert.match(rail, /투구 프로그램 전체 보기/);
+  assert.ok(!/['>]스로잉 프로그램/.test(home), 'visible/a11y labels renamed');
+  assert.match(home, /label="투구 프로그램"/);
+  assert.match(home, /투구 프로그램 전체 보기/);
+  assert.match(home, /TRAINING_ALL/);
+  assert.match(screen, /programPreviewHref\(p\.id/);
   assert.match(screen, /levelPreviewHref\(l\.key/);
   assert.match(screen, /programPlanHref\(active\.programId/);
   assert.ok(!/'스로잉 프로그램'/.test(screen), 'screen titles/back labels renamed');
@@ -165,10 +166,9 @@ t('rail, combined list and screen use preview routes and the approved name', () 
 
 t('two columns and shared program covers', () => {
   const screen = readFileSync('native/src/app/training-mechanics/programs.tsx', 'utf8');
-  const rail = readFileSync('native/src/pitch/lesson-panels.tsx', 'utf8');
   assert.match(screen, /<ProgramGrid/);
   assert.ok(screen.includes("canOpen('/library/mechanics'") && screen.includes("pushOpen('/library/mechanics'"), 'gated drill library from catalog');
-  assert.match(rail, /<ProgramTile/);
+  assert.match(screen, /<ProgramTile/);
   const tile = readFileSync('native/src/pitch/program-tile.tsx', 'utf8');
   for (const key of PROGRAM_KEYS) assert.ok(tile.includes("'" + key + "'"), key);
 });

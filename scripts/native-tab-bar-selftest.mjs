@@ -73,7 +73,7 @@ function harness({ count = 5, reduce = false, glass = true, width = 390, height 
     if (cache.has(file)) return cache.get(file);
     const exports = {}; cache.set(file, exports);
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText;
-    const get = id => id.endsWith('.png') ? 1 : mocks[id] ?? load(path.resolve(path.dirname(file), id + (id === './system-tab-bar' ? '.tsx' : '.ts')));
+    const get = id => id.endsWith('.png') ? 1 : mocks[id] ?? load(id.startsWith('~/') ? path.join(root, 'native/src', id.slice(2) + '.ts') : path.resolve(path.dirname(file), id + (id === './system-tab-bar' ? '.tsx' : '.ts')));
     vm.runInNewContext('(function(require,exports){' + code + '\n})', { setTimeout: fn => { const id = nextTimer++; timers.set(id, fn); return id; }, clearTimeout: id => timers.delete(id), Date: { now: () => clock } })(get, exports);
     return exports;
   }
@@ -520,10 +520,12 @@ for (const theme of ['dark', 'navy']) {
 
 const geometryExports = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/shell/tab-bar-motion.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: geometryExports });
+const lessonExports = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/coach/dock-lesson.ts'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: lessonExports });
 const dock = {};
 vm.runInNewContext('(function(require,exports){' + ts.transpileModule(fs.readFileSync(path.join(root, 'native/src/coach/dock-model.ts'), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText + '\n})', {})((id) => { if (id === '~/shell/tab-bar-motion') return geometryExports; throw new Error(id); }, dock);
+}).outputText + '\n})', {})((id) => { if (id === '~/shell/tab-bar-motion') return geometryExports; if (id === '~/coach/dock-lesson') return lessonExports; throw new Error(id); }, dock);
 for (const [dx, dy] of [[0, 0], [22, 0], [-13, 18], [70, -60], [-300, -400]]) {
   const { x, y } = dock.dockFingerPull(dx, dy);
   check(Math.hypot(x, y) <= 5 && x * dx >= 0 && y * dy >= 0, true, 'pull stays bounded in every quadrant');

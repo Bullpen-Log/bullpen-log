@@ -1,15 +1,17 @@
 import { isDevice } from 'expo-device';
 import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useCallback, useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, View, useWindowDimensions } from 'react-native';
-import Animated, { runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, type FrameInfo, type SharedValue } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
+import { Platform, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Animated, { runOnJS, useAnimatedStyle, useDerivedValue, useFrameCallback, useSharedValue, withSpring, withTiming, type FrameInfo, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { PITCH_SWAP_MS, pitchClockStep, pitchSwapFrame } from '~/pitch/navigation';
 import { Icon } from './icon';
 import { TAB_GLYPH, tabColors, type ShellTab } from './tab-bar';
-import { ICON_BAR, iconBarPaintedBottom, pitchHandoffCompact, pitchSwapBlend, pitchSwapGeometry } from './tab-bar-motion';
-import { sinkerBarCompact } from './tab-bar-compact';
+import { lessonRail } from '~/coach/dock-lesson';
+import { ICON_BAR, iconBarPaintedBottom, pitchHandoffCompact, pitchSplit, pitchSwapBlend, pitchSwapGeometry } from './tab-bar-motion';
+import { sinkerBarCompact, sinkerDockProgress, sinkerLessonDock } from './tab-bar-compact';
 import { canUseSystemTabs } from './system-tab-model';
 import { useReduceTransparency, useTabReduceMotion } from './tab-motion-preference';
 
@@ -18,7 +20,16 @@ type Props = {
   compact: boolean;
   root: ShellTab[];
   pitch: ShellTab[];
-  trail: number;
+  lead: number;
+  lineWidth: number;
+  rootTrail: number;
+  pitchTrail: number;
+  /** One step back: an open detail, then Pitch Home, then Home. */
+  onExit: () => void;
+  /** Pitch still has somewhere to step back to. Only the spoken name changes. */
+  inside: boolean;
+  /** The keyboard is over this row. The header holds the exit meanwhile, so this one must not be read out too. */
+  covered: boolean;
   active: string | null;
   children: ReactNode;
 };
@@ -32,7 +43,8 @@ export function PitchRail(props: Props) {
     // Keep a compact-origin round trip open, but reset for the next visit.
     const expanding = stage.compact || (stage.pitching && stage.expanding);
     setStage({ pitching: props.pitching, compact: props.compact, active: props.active, oldActive: stage.active, expanding,
-      animate: !reduce && props.root[0]?.href === '/videos' });
+      // When Coach changes rows, switch both hit regions and glass together.
+      animate: !reduce && props.rootTrail === props.pitchTrail && props.root[0]?.href === '/videos' });
   } else if (stage.compact !== props.compact || stage.active !== props.active) {
     setStage({ ...stage, compact: props.compact, active: props.active });
   }
@@ -54,7 +66,7 @@ function SwapClock({ clock, duration, setMoving }: {
   return null;
 }
 
-function Stage({ pitching, root, pitch, trail, active, oldActive, children, animate, reduce, expanding }: Props & {
+function Stage({ pitching, root, pitch, lead, lineWidth, rootTrail, pitchTrail, onExit, inside, covered, active, oldActive, children, animate, reduce, expanding }: Props & {
   oldActive: string | null; animate: boolean; reduce: boolean; expanding: boolean;
 }) {
   const duration = PITCH_SWAP_MS;
@@ -64,29 +76,38 @@ function Stage({ pitching, root, pitch, trail, active, oldActive, children, anim
   const { width, height } = useWindowDimensions();
   const leftInset = Math.max(20, inset.left);
   const rightInset = Math.max(20, inset.right);
-  const swapWidth = Math.min(448, width - leftInset - rightInset) - trail;
+  const rootWidth = lineWidth - rootTrail;
+  const pitchWidth = lineWidth - pitchTrail - lead;
+  const fromWidth = pitching ? rootWidth : pitchWidth;
+  const toWidth = pitching ? pitchWidth : rootWidth;
   const target = pitching ? pitch : root;
   const source = pitching ? root : pitch;
   const solid = useReduceTransparency();
   const glass = isLiquidGlassAvailable() && !solid;
   const host = { ios: Platform.OS === 'ios', phone: Platform.OS === 'ios' && !Platform.isPad,
-    portrait: height > width, glass, width: swapWidth };
+    portrait: height > width, glass };
   // UIKit has already moved its lens to the ball by the time the tap
   // reaches the pager. Don't replay the previous Home selection.
   const departingSelection = pitching ? '/videos' : oldActive;
-  const sourceSystem = canUseSystemTabs({ ...host, tabs: source, active: oldActive });
-  const system = canUseSystemTabs({ ...host, tabs: target, active });
+  const sourceSystem = canUseSystemTabs({ ...host, width: fromWidth, tabs: source, active: oldActive });
+  const system = canUseSystemTabs({ ...host, width: toWidth, tabs: target, active });
 
+  const split = useDerivedValue(() => pitchSplit(clock.value / duration, pitching));
+  const trail = pitching ? pitchTrail : rootTrail;
   // Work from the two known renderer geometries. A locked Pitch tab can
   // change renderer, but it must never change the icon coordinates mid-frame.
   const geometry = useDerivedValue(() => {
     // Follow the live spring, including any movement before navigation commits.
     const compact = pitchHandoffCompact(sinkerBarCompact.value, sourceSystem, pitching && expanding);
-    return pitchSwapBlend(
-      pitchSwapGeometry(swapWidth, source.length, sourceSystem, compact, isDevice),
-      pitchSwapGeometry(swapWidth, target.length, system, sinkerBarCompact.value, isDevice),
+    const live = pitchSwapBlend(
+      pitchSwapGeometry(fromWidth, source.length, sourceSystem, compact, isDevice),
+      pitchSwapGeometry(toWidth, target.length, system, sinkerBarCompact.value, isDevice),
       clock.value / PITCH_SWAP_MS,
     );
+    // Leaving Pitch from Lesson: the rail still covers part of the Coach slot while the S travels back.
+    const drawn = lineWidth - trail - lead * split.value.offset;
+    const extra = trail * lessonRail(sinkerLessonDock.value);
+    return { ...live, scaleX: (live.scaleX * (drawn + extra)) / drawn, shift: extra / 2 };
   });
   if (reduce && moving) setMoving(false);
 
@@ -100,40 +121,63 @@ function Stage({ pitching, root, pitch, trail, active, oldActive, children, anim
     const { scaleX, scaleY, pad } = geometry.value;
     return {
       opacity: clock.value < duration ? 1 : 0,
+      left: lead * split.value.offset,
       paddingHorizontal: pad,
       transform: [{ scaleX }, { scaleY }],
     };
   });
-  const face = useAnimatedStyle(() => ({
-    transform: [{ scaleX: 1 - pitchSwapFrame(clock.value, 0, pitching, expanding).right }],
-  }));
+  // The rail keeps its left edge while it covers the Coach slot. Only this wrapper moves.
+  const freed = useAnimatedStyle(() => ({ transform: [{ translateX: geometry.value.shift }] }));
+  const size = lead - ICON_BAR.coachGap;
+  const press = useSharedValue(1);
+  const disc = useAnimatedStyle(() => {
+    const reveal = moving && !reduce ? split.value.reveal : Number(pitching);
+    const fold = 1 - sinkerDockProgress.value;
+    return {
+      transform: [
+        { translateX: (1 - reveal) * lead * 0.35 },
+        { scale: Math.max(0.001, reveal * fold * press.value) },
+      ],
+    };
+  });
   const c = usePalette();
   const theme = useTheme();
   const colors = tabColors(theme, c.sky, c.muted);
   const nativeDark = system && theme !== 'light';
+  const surface = glass ?
+    <GlassView colorScheme={theme === 'light' ? 'light' : 'dark'} glassEffectStyle="regular" style={styles.face} /> :
+    <View style={[styles.face, { backgroundColor: solid ? c.card : colors.base, borderColor: colors.edge, borderWidth: 1 }]} />;
+  const swapping = moving && !reduce;
   return (
     <>
       <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, real]}>{children}</Animated.View>
-      {moving && !reduce && (
-        <View pointerEvents="box-none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      {(pitching || swapping) && (
+        <View pointerEvents="box-none" accessibilityElementsHidden={swapping || covered} importantForAccessibility={swapping || covered ? 'no-hide-descendants' : 'auto'}
           style={[styles.wrap, { bottom: iconBarPaintedBottom(inset.bottom), paddingLeft: leftInset, paddingRight: rightInset }]}>
-          <SwapClock clock={clock} duration={duration} setMoving={setMoving} />
+          {swapping && <SwapClock clock={clock} duration={duration} setMoving={setMoving} />}
           <View pointerEvents="box-none" style={styles.line}>
+            <Animated.View pointerEvents={swapping ? 'none' : 'box-none'} style={[styles.exit, { width: size, height: size }, disc]}>
+              {surface}
+              <Pressable accessibilityRole="button" accessibilityLabel={inside ? '뒤로' : '투구 나가기'} testID="pitch-exit"
+                onPressIn={() => { if (!reduce) press.set(withTiming(1.07, { duration: 100 })); }}
+                onPressOut={() => { if (!reduce) press.set(withSpring(1, { stiffness: 320, damping: 23 })); }}
+                onPress={onExit} style={styles.art}>
+                <Svg width={26} height={26} viewBox="0 0 24 24">
+                  <Path d="M20 12H4m7-7-7 7 7 7" fill="none" stroke={c.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                </Svg>
+              </Pressable>
+            </Animated.View>
             {/* Keep a quick second tap off the scrolling content while the icons exchange. */}
-            <View pointerEvents="box-only" onStartShouldSetResponder={() => true} style={{ flex: 1, marginRight: trail }}>
-              <Animated.View style={[styles.rail, rail]}>
-                <Animated.View style={[styles.face, styles.anchored, face]}>
-                  {glass ?
-                    <GlassView colorScheme={theme === 'light' ? 'light' : 'dark'} glassEffectStyle="regular" style={styles.face} /> :
-                    <View style={[styles.face, { backgroundColor: solid ? c.card : colors.base, borderColor: colors.edge, borderWidth: 1 }]} />}
-                </Animated.View>
+            {swapping && <View pointerEvents="box-only" onStartShouldSetResponder={() => true} style={{ flex: 1, marginRight: trail }}>
+              <Animated.View style={[StyleSheet.absoluteFill, freed]}><Animated.View style={[styles.rail, rail]}>
+                {surface}
                 {target.map((tab, i) => (
                   <SwapCell key={tab.href} i={i} entering={pitching} clock={clock} expanding={expanding} geometry={geometry} before={source[i]} tab={tab}
                     wasSelected={source[i]?.href === departingSelection} selected={tab.href === active} on={colors.on} off={nativeDark ? '#ffffff' : colors.off}
                     lens={nativeDark ? withAlpha(c.page, 0.77) : colors.lens} />
                 ))}
-              </Animated.View>
-            </View>
+              </Animated.View></Animated.View>
+            </View>}
           </View>
         </View>
       )}
@@ -143,7 +187,7 @@ function Stage({ pitching, root, pitch, trail, active, oldActive, children, anim
 
 function SwapCell({ i, entering, clock, expanding, geometry, before, tab, wasSelected, selected, on, off, lens }: {
   i: number; entering: boolean; clock: SharedValue<number>; expanding: boolean; before?: ShellTab; tab: ShellTab;
-  geometry: SharedValue<ReturnType<typeof pitchSwapGeometry>>;
+  geometry: SharedValue<ReturnType<typeof pitchSwapGeometry> & { shift: number }>;
   wasSelected: boolean; selected: boolean; on: string; off: string; lens: string;
 }) {
   const motion = useDerivedValue(() => pitchSwapFrame(clock.value, i, entering, expanding));
@@ -195,7 +239,7 @@ const styles = StyleSheet.create({
   wrap: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   line: { width: '100%', maxWidth: 448, height: ICON_BAR.painted, flexDirection: 'row' },
   rail: { ...StyleSheet.absoluteFill, flexDirection: 'row' },
-  anchored: { transformOrigin: 'left center' },
+  exit: { position: 'absolute', left: 0, alignSelf: 'center' },
   face: { ...StyleSheet.absoluteFill, borderRadius: 999 },
   cell: { flex: 1 },
   art: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },

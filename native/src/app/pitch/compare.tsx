@@ -23,6 +23,8 @@ import { useMyVideos } from '~/videos/store';
  * 투구 영상 비교 · 분석(2026-11-02 — 설계 docs/designs/sinker-pitch-video-workbench-plan.md, 계약 R01~R42).
  *
  * 들어오는 길:
+ * - 투구 탭 내 영상의 '비교'(?new=1&pick=1&scope=pitch) — 소개를 거치지 않고 A · B 고르기부터. 그만두거나 비교를 닫으면 보던 목록으로.
+ *   scope=pitch 면 고르는 목록이 투구 촬영본만이고, 홈에서 연 내 영상의 조건을 쓰지 않는다.
  * - 홈 · 투구 탭 '영상 비교'(?new=1) — 메인(위 소개 카드 + 비교 시작, 밑 비교 기록). 기록을 열거나 영상 두 개를 골라 새 비교를 만든다.
  * - 최근 비교(?doc=) — 저장한 그대로(멈춘 채, 기준 · 속도 · 그림 · 자리).
  * - 내 영상 상세(?a=&src=my-videos) — B 고르기부터. 뒤로는 상세로.
@@ -40,10 +42,12 @@ function newComparison(owner: string, sources: NewSource[]) {
 }
 
 function CompareRoute({ owner }: { owner: string | null }) {
-  const params = useLocalSearchParams<{ a?: string; al?: string; b?: string; bl?: string; src?: string; doc?: string; new?: string }>();
+  const params = useLocalSearchParams<{ a?: string; al?: string; b?: string; bl?: string; src?: string; doc?: string; new?: string; pick?: string; scope?: string }>();
   const { items } = useMyVideos();
   const [made, setMade] = useState<ComparisonDocument | null>(null);
-  const [creating, setCreating] = useState(false);
+  const direct = params.new != null && params.pick === '1';
+  const pitchOnly = params.scope === 'pitch';
+  const [creating, setCreating] = useState(direct);
   /* 주소로 영상이 정해져 온 길(내 영상 · 2분할) — 처음 그릴 때 한 번 문서를 만든다 */
   const [fromParams] = useState<ComparisonDocument | null>(() => {
     if (!params.a) return null;
@@ -53,16 +57,18 @@ function CompareRoute({ owner }: { owner: string | null }) {
     return newComparison(owner ?? '', srcs);
   });
 
-  if (params.doc) return <DocLoader key={params.doc} id={params.doc} owner={owner} />;
-  if (made) return <Workbench key={made.id} initial={made} start="compare" onExit={() => setMade(null)} exitIsBack={false} />;
-  if (fromParams) return <Workbench initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
+  if (params.doc) return <DocLoader key={params.doc} id={params.doc} owner={owner} pitchOnly={pitchOnly} />;
+  if (made) return <Workbench key={made.id} initial={made} start="compare" onExit={direct ? () => router.back() : () => setMade(null)} exitIsBack={direct} pitchOnly={pitchOnly} fromList={direct} />;
+  if (fromParams) return <Workbench pitchOnly={pitchOnly} fromList={pitchOnly} initial={fromParams} start={params.b ? 'compare' : 'pick'} onExit={() => router.back()} exitIsBack />;
   if (params.new) {
     if (owner && creating) {
-      return <CompareSessionPicker owner={owner} onBack={() => setCreating(false)}
+      return <CompareSessionPicker owner={owner} pitchOnly={pitchOnly} direct={direct}
+        onBack={direct ? () => router.back() : () => setCreating(false)}
         onCreated={doc => { setCreating(false); setMade(doc); }} />;
     }
+    if (direct) return <Waiting text="로그인을 확인하는 중" />;
     return <CompareSessions onNew={() => setCreating(true)} onBack={() => router.back()}
-      onOpen={id => router.push({ pathname: '/pitch/compare' as Href as never, params: { doc: id, src: params.src ?? 'pitch' } })} />;
+      onOpen={id => router.push({ pathname: '/pitch/compare' as Href as never, params: { doc: id, src: params.src ?? 'pitch', ...(pitchOnly ? { scope: 'pitch' } : {}) } })} />;
   }
   return (
     <LogPicker
@@ -73,8 +79,27 @@ function CompareRoute({ owner }: { owner: string | null }) {
   );
 }
 
+/** 계정을 확인하는 동안 — 뒤로는 온 곳으로 */
+function Waiting({ text }: { text: string }) {
+  const c = usePalette();
+  const inset = useSafeAreaInsets();
+  return (
+    <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 4 }}>
+      <View style={st.bar}>
+        <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={() => router.back()} hitSlop={6} style={st.barButton}>
+          <Icon name="back" size={22} color={c.link} />
+        </Pressable>
+      </View>
+      <View style={st.center}>
+        <ActivityIndicator />
+        <Text style={[TYPE.sub, { color: c.muted }]}>{text}</Text>
+      </View>
+    </View>
+  );
+}
+
 /** 저장한 비교 열기 — 다른 계정 · 새 판 · 깨진 문서는 고치지 않고 까닭을 보인다 */
-function DocLoader({ id, owner }: { id: string; owner: string | null }) {
+function DocLoader({ id, owner, pitchOnly }: { id: string; owner: string | null; pitchOnly: boolean }) {
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const [r, setR] = useState<{ doc: ComparisonDocument } | { error: string } | null>(null);
@@ -103,7 +128,7 @@ function DocLoader({ id, owner }: { id: string; owner: string | null }) {
       alive = false;
     };
   }, [id, owner]);
-  if (r && 'doc' in r) return <Workbench initial={r.doc} start="compare" onExit={() => router.back()} exitIsBack />;
+  if (r && 'doc' in r) return <Workbench initial={r.doc} start="compare" onExit={() => router.back()} exitIsBack pitchOnly={pitchOnly} />;
   return (
     <View style={{ flex: 1, backgroundColor: c.page, paddingTop: inset.top + 4 }}>
       <View style={st.bar}>

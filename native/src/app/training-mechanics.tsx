@@ -28,6 +28,8 @@ import { Fold, Screen, s, useJump, useScreenData } from '~/training/screen';
 import type { LevelKey } from '@/lib/mechanics/levels';
 import { lessonLevelParam, levelHandoff } from '~/pitch/program-preview';
 import { useRememberPart } from '~/training/remember';
+import { MECHANICS_KEY } from '~/pitch/home-training';
+import { useNoteTraining } from '~/pitch/last-training';
 
 /**
  * 메카닉(앱 화면) — 웹 /training?view=mechanics(&tab=elements&el=…)(app/(app)/training/training-page.tsx 의 mechanics 칸 · mechanics-section.tsx)를
@@ -70,6 +72,9 @@ export default function TrainingMechanicsScreen() {
   const [want, setWant] = useState(() => lessonLevelParam(params.level));
   const handoff = data?.tab === 'program' && state.fresh ? levelHandoff(want, data.program?.level ?? null) : null;
   if (handoff === 'resume') setWant(null);
+  /* 진행 중인 훈련을 실제로 열었다 — 투구 홈이 마지막에 연 것을 앞에 세운다 */
+  const doing = data?.tab === 'program' && state.fresh ? data.program : null;
+  useNoteTraining(doing?.level && (doing.week != null || (doing.focus && !doing.focus.finished)) ? MECHANICS_KEY : null);
   const clearWant = () => {
     setWant(null);
     router.setParams({ level: undefined });

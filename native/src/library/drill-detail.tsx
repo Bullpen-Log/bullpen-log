@@ -11,6 +11,7 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { s } from '~/training/screen';
 import { Sheet } from '~/workout/sheets';
+import { DrillFollowButton } from '~/workout/drill-follow';
 import { DetailMedia } from './detail';
 import { shortDrillCategory, type DrillEntry } from './drill-browse';
 import { ELEMENT_ICON, type Drill } from './parts';
@@ -26,8 +27,18 @@ type Open = { kind: 'element'; name: string } | { kind: 'stage' } | { kind: 'inf
 /** 요소 설명의 방향 자리('{삼루}' 쪽) — 이 화면은 던지는 손을 모른다. 오른손 · 왼손 모두 맞는 말(글러브 쪽 · 던지는 팔 쪽)로 */
 const neutralSide = (text: string) => text.replaceAll('{삼루}', '글러브').replaceAll('{팔쪽}', '던지는 팔');
 
-export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: DrillEntry; onReturn: (() => void) | null; c: Palette }) {
+export function DrillDetail({ item, entry, onReturn, media = true, hold = false, c }: {
+  item: Drill;
+  entry: DrillEntry;
+  onReturn: (() => void) | null;
+  /** 화면이 가려진 동안(다른 투구 칸을 보는 중) 재생기를 떼어 둔다 */
+  media?: boolean;
+  /** 들어오는 움직임이 끝나기 전 — 재생기 대신 같은 높이의 빈 칸 */
+  hold?: boolean;
+  c: Palette;
+}) {
   const [open, setOpen] = useState<Open>(null);
+  const [following, setFollowing] = useState(false);
   const [main, ...more] = item.focusPoints;
   /* 3D 분석이 넘긴 요소가 이 드릴의 보조 요소면 그 관계를 보인다(주 요소는 바꾸지 않는다) */
   const linkedAlong = entry.from === 'analysis' && entry.el && entry.el !== main && more.includes(entry.el) ? entry.el : null;
@@ -92,7 +103,11 @@ export function DrillDetail({ item, entry, onReturn, c }: { item: Drill; entry: 
         }}>
           <Text style={[s.bodyBold, { color: c.link }]}>{instagramReferenceLabel(reference.segment)}</Text>
         </Press>
-      ) : <DetailMedia key={item.id} item={item} c={c} />}
+      ) : media && !following ? <DetailMedia key={item.id} item={item} hold={hold} c={c} /> : null}
+      {/* 드릴 영상 · 레슨 · 훈련 어디서 열어도 같은 따라하기 — 보기만 하고 기록 · 진도는 남기지 않는다 */}
+      {item.videoPath || item.referenceVideoId ? (
+        <DrillFollowButton open={following} onOpen={setFollowing} title={title} path={item.videoPath} referenceVideoId={item.referenceVideoId} aspectRatio={item.aspectRatio} method={method} />
+      ) : null}
 
       {overlay ? <Purposes goals={overlay.goals} c={c} /> : null}
 

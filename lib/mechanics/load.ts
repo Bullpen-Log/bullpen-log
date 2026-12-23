@@ -90,7 +90,7 @@ export type MechanicsProgramView = {
  * 오늘 체크인 없음 · 오늘 · 어제 등판 답)과 오늘 투구 기록(경기 · 세게 던진 날). 오늘 상태 한 장(facts 45일)을 모으면 화면이 무거워져 이 둘만
  * 읽는다 — 판정은 중재(lib/engine/arbiter.ts)와 같은 규칙 · 같은 차례(자체 시험이 견준다).
  */
-function foldInputs(userId: string, todayKey: string, db: Prisma.TransactionClient = prisma) {
+export function foldInputs(userId: string, todayKey: string, db: Prisma.TransactionClient = prisma) {
   const from = dbDate(shiftDateKey(todayKey, -(MECHANICS_PAIN_WINDOW_DAYS - 1)));
   return Promise.all([
     db.dailyCheckin.findMany({

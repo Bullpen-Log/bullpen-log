@@ -9,6 +9,7 @@ import { ComparePicker } from '~/compare/ui/compare-picker';
 import { sourceFromItem } from '~/compare/ui/workbench';
 import { toast } from '~/shell/toast';
 import { startPickUi } from '~/videos/filters';
+import { pickableVideos, pickStart } from '~/videos/pick-scope';
 import { useMyVideos } from '~/videos/store';
 import { todayKey, videoCaption } from '~/videos/text';
 
@@ -16,8 +17,22 @@ type Selection = { key: string; label: string } & (
   { source: NewSource; reference?: SourceRef; photo?: RecentPhoto } | { photo: RecentPhoto; source?: undefined; reference?: undefined }
 );
 
-export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: string; onCreated: (doc: ComparisonDocument) => void; onBack: () => void }) {
-  const { items } = useMyVideos();
+export function CompareSessionPicker({ owner, pitchOnly = false, direct = false, onCreated, onBack }: {
+  owner: string;
+  /** 투구 탭에서 열었다 — 투구 촬영본만 고른다 */
+  pitchOnly?: boolean;
+  /** 투구 탭의 내 영상에서 바로 왔다 — 내 영상 칸 · 그 목록의 조건으로 시작하고, 그만두면 거기로 */
+  direct?: boolean;
+  onCreated: (doc: ComparisonDocument) => void;
+  onBack: () => void;
+}) {
+  /*
+   * 찾는 조건은 고르기 화면(ComparePicker)이 처음 읽기 전에 정한다. 효과에서 정하면 자식이 먼저 옛 조건으로 입력칸을 만들고 그 글을 되써, 내 영상에서 찾던 글이
+   * 지워졌다(시뮬레이터 재검수). 열 때마다 새로 붙으니 다시 열어도 한 번씩
+   */
+  useState(() => startPickUi(pickStart(pitchOnly, direct)));
+  const { items: everything } = useMyVideos();
+  const items = useMemo(() => everything && pickableVideos(everything, pitchOnly), [everything, pitchOnly]);
   const { references } = useCompareStore();
   const [slots, setSlots] = useState<VideoSlots<Selection>>([null, null]);
   const [busy, setBusy] = useState<ImportKind | 'prepare' | null>(null);
@@ -34,7 +49,6 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
 
   useEffect(() => {
     alive.current = true;
-    startPickUi();
     const cleanup = () => {
       releaseHold(holdKey);
       releaseHold(`${holdKey}:reference`);
@@ -158,7 +172,8 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
         max={2}
         picked={slots.map(item => item?.key ?? null)}
         selection={slots}
-        startTab={references.length ? 'references' : undefined}
+        pitchOnly={pitchOnly}
+        startTab={direct ? 'mine' : references.length ? 'references' : undefined}
         extra={{
           key: 'references', label: '기준 영상', returnToVideos: true,
           items: references.map(ref => ({
@@ -186,7 +201,7 @@ export function CompareSessionPicker({ owner, onCreated, onBack }: { owner: stri
           ]) }] : []),
         ]}
         confirm={{ label: busy === 'prepare' ? '여는 중…' : '비교 시작', enabled: full && !busy, onPress: prepare }}
-        cancelLabel="취소, 세션 목록으로 돌아가기"
+        cancelLabel={direct ? '취소, 내 영상으로 돌아가기' : '취소, 세션 목록으로 돌아가기'}
         onCancel={() => { if (!task.current) onBack(); }}
       />
     </>

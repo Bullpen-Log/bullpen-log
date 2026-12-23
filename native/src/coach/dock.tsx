@@ -10,22 +10,26 @@ import Animated, {
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
+  useDerivedValue,
+  useFrameCallback,
   useSharedValue,
   withSequence,
   withSpring,
   withTiming,
+  type FrameInfo,
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePalette, useTheme, withAlpha } from '~/lib/ui';
 import { rpc } from '~/lib/rpc';
+import { isPitchRow } from '~/pitch/navigation';
 import { Icon } from '~/shell/icon';
 import { LOCK_DIM } from '~/shell/locked';
 import { canOpen, pushOpen } from '~/shell/release';
 import { enabledMotion, glassTapPulse } from '~/shell/glass-feedback';
-import { TAB_MOTION } from '~/shell/tab-bar-motion';
+import { RAIL_LABEL, TAB_MOTION } from '~/shell/tab-bar-motion';
 import { useReduceTransparency, useTabReduceMotion } from '~/shell/tab-motion-preference';
-import { sinkerBarCompact, sinkerDockProgress, sinkerTabLift, useSystemTabs } from '~/shell/tab-bar-compact';
+import { sinkerBarCompact, sinkerDockProgress, sinkerLessonDock, sinkerLessonHeld, sinkerLessonLift, sinkerTabLift, useSystemTabs } from '~/shell/tab-bar-compact';
 import { TAB_GLYPH, tabColors } from '~/shell/tab-bar';
 import {
   DOCK,
@@ -56,7 +60,8 @@ import {
   type DockPresentation,
   type DockRoute,
 } from './dock-model';
-import { dockSlotOf, setDockBarTouchable, setDockHeld, useDockShell, useDockSlotVersion, type DockTab } from './dock-store';
+import { lessonClockStep, lessonDockFrame, lessonGoal, lessonHeldLift, lessonOwnsKeyboard, lessonRail } from './dock-lesson';
+import { dockSlotOf, setDockBarTouchable, setDockHeld, setLessonMoving, useDockShell, useDockSlotVersion, useLessonAnchor, type DockTab } from './dock-store';
 import { activationLive, candidateOf, clearStagedAttach, snapActivation, stageCoachAttach, type DockLive } from './attach-store';
 import { uxCopy } from './i18n-ux';
 import { toast } from '~/shell/toast';
@@ -127,12 +132,23 @@ export function useDockStack(): DockRoute[] {
 export function CoachDock() {
   const stack = useDockStack();
   const shell = useDockShell();
-  const keyboard = useKeyboardShown();
-  /* 화면이 정한 자리가 바뀌면 다시 그린다 */
-  useDockSlotVersion();
-  const raw = dockPresentation({ ...shell, stack, keyboard, slotOf: dockSlotOf });
   const { base, top } = dockBase(stack);
   const onShell = base?.name === 'index' && top?.name === 'index';
+  /*
+   * 레슨 질문을 쓰는 동안의 자판은 버튼을 숨기지 않는다 — S 가 질문 칸과 함께 오르고, 칸을 떠날 때도 그 자판이 다 내려갈 때까지 보이는 채로 돌아온다(dock-lesson.ts).
+   * 레슨 위에 쌓인 화면 · 다른 칸의 자판은 예전대로 숨긴다
+   */
+  const anchored = useLessonAnchor() !== null;
+  const up = useKeyboardShown();
+  const [fromField, setFromField] = useState(false);
+  const inField = lessonOwnsKeyboard(fromField, { up, anchored, onShell });
+  if (inField !== fromField) setFromField(inField);
+  const keyboard = up && !inField;
+  /* 화면이 정한 자리가 바뀌면 다시 그린다 */
+  useDockSlotVersion();
+  /* 같은 화면에서 설문만 열리거나 닫혀도 표시 판정이 바뀐다. 컴파일러가 이전 판정을 재사용하지 않도록 현재 자리 값을 직접 넘긴다. */
+  const slot = base ? dockSlotOf(base.key) : null;
+  const raw = dockPresentation({ ...shell, stack, keyboard, slotOf: () => slot });
 
   /*
    * 셸 화면에서 하단바가 잠깐 꺼지는 것(웹 화면이 바뀌는 동안 · 불러오는 중)으로는 접지 않는다 — DOCK.hideDelayMs 넘게 꺼져 있을 때만.
@@ -147,7 +163,6 @@ export function CoachDock() {
     return () => clearTimeout(t);
   }, [soft, raw]);
 
-  const slot = base ? dockSlotOf(base.key) : null;
   const above = dockAbove(stack);
   const surface = (
     <DockSurface
@@ -178,7 +193,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
   const { width: win, height: windowHeight } = useWindowDimensions();
   // All dock layers share the raised bottom edge. Slots report full-window coordinates.
   const winH = windowHeight - TAB_MOTION.bottomRaise;
-  const geo = dockGeometry(win, inset, shell.tabs.length || 4);
+  const geo = dockGeometry(win, inset, shell.tabs.length || 4, isPitchRow(shell.tabs));
   const reduceMotion = useTabReduceMotion();
   const feedback = dockFeedback(shown, reduceMotion);
   const reduceTransparency = useReduceTransparency();
@@ -206,6 +221,89 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
   /* 0 = 하단바, 1 = 동그라미 */
   const p = sinkerDockProgress;
   const systemTabs = useSystemTabs();
+  /*
+   * 레슨(PITCH-FOUR-02-R1) — 이 S 하나가 질문 칸 왼쪽으로 옮겨 가고, 떠나거나 상세가 질문 칸을 덮으면 돌아온다. 진행 값 t 는 지금 자리에서 이어져
+   * 연타에도 튀지 않고, 시계가 아니라 그려진 장면마다 나아가(lessonClockStep) 무거운 화면을 붙이는 동안에도 건너뛰지 않는다.
+   * 자리를 재기 전에는 움직이지 않고, 숨어 있다 나타나거나 움직임 줄이기면 끝 자리에 바로 선다. 레슨 안에서는 그림뿐이다 — 누르는 자리 · 화면 읽기 ·
+   * 안 읽은 수를 두지 않고, 여기서 AI 를 부르거나 대화를 열지 않는다.
+   */
+  const anchor = useLessonAnchor();
+  const t = sinkerLessonDock;
+  const anchorX = useSharedValue(anchor?.x ?? 0);
+  const anchorY = useSharedValue(anchor?.y ?? 0);
+  useEffect(() => {
+    if (!anchor) return;
+    anchorX.set(anchor.x);
+    anchorY.set(anchor.y);
+  }, [anchor, anchorX, anchorY]);
+  const lessonTo = lessonGoal({ lesson: shell.lesson, shown, anchored: anchor !== null });
+  /* 오가는 중 — 목적지가 바뀌는 그 그림부터 다 닿을 때까지. S 가 하단바 옆에 다 돌아와 선 뒤에만(home) 코치를 누를 수 있다 */
+  const [toward, setToward] = useState(lessonTo);
+  const [travelling, setTravelling] = useState(false);
+  if (toward !== lessonTo && lessonTo !== null) {
+    setToward(lessonTo);
+    setTravelling(true);
+  }
+  const home = lessonTo !== 1 && !travelling;
+  const lessonEnd = useSharedValue<0 | 1>(0);
+  /* 지금 달리는 번호(0 = 선 상태) — 새 목적지는 늘 앞의 것을 대신한다. 이미 그 자리여도 새 번호로 바꿔 옛 움직임이 남지 않게 */
+  const lessonRun = useSharedValue(0);
+  const lessonRunId = useRef(0);
+  /* 오가는 동안 S 가 딛는 높이(dock-lesson.ts lessonHeldLift) — null 이면 질문 칸과 같은 높이. 떠날 때의 값은 질문 칸이 자판을 내리기 전에 잡아 둔다 */
+  const heldLift = sinkerLessonHeld;
+  const arrive = useCallback((id: number) => {
+    if (id === lessonRunId.current) setTravelling(false);
+  }, []);
+  const lessonClock = useFrameCallback(
+    useCallback(
+      ({ timeSincePreviousFrame }: FrameInfo) => {
+        'worklet';
+        const id = lessonRun.get();
+        if (id === 0) return;
+        const to = lessonEnd.get();
+        const now = t.get();
+        const live = sinkerLessonLift.get();
+        const held = heldLift.get();
+        const next = lessonClockStep(now, to, timeSincePreviousFrame, held ?? live);
+        const lift = lessonHeldLift(held, live, to, timeSincePreviousFrame);
+        t.set(next);
+        /* 질문 칸에 닿아도 높이가 다 맞아야 선 것이다 */
+        const there = next === to && (to === 0 || lift === null);
+        heldLift.set(there ? null : lift);
+        if (!there) return;
+        lessonRun.set(0);
+        runOnJS(arrive)(id);
+      },
+      [lessonRun, lessonEnd, heldLift, t, arrive]
+    ),
+    false
+  );
+  useEffect(() => {
+    lessonClock.setActive(travelling);
+    setLessonMoving(travelling);
+    return () => setLessonMoving(false);
+  }, [lessonClock, travelling]);
+  const lessonFrom = useRef<DockPresentation>('hidden');
+  useEffect(() => {
+    const appeared = lessonFrom.current === 'hidden';
+    lessonFrom.current = shown;
+    if (lessonTo === null) return;
+    const id = ++lessonRunId.current;
+    lessonEnd.set(lessonTo);
+    if (reduceMotion || shown === 'hidden' || appeared) {
+      lessonRun.set(0);
+      heldLift.set(null);
+      t.set(lessonTo);
+      setTravelling(false);
+      return;
+    }
+    lessonRun.set(id);
+  }, [lessonTo, shown, reduceMotion, t, lessonEnd, lessonRun, heldLift]);
+  useEffect(() => () => {
+    lessonRun.set(0);
+    heldLift.set(null);
+    t.set(0);
+  }, [t, lessonRun, heldLift]);
   /* 지금 가는 모양 — S 를 누르는 자리는 움직이는 S 가 아니라 여기(dock-model dockHitFrame) */
   const goal = useSharedValue<0 | 1>(shown === 'circle' ? 1 : 0);
   const glyphIn = useSharedValue(shown === 'hidden' ? 0 : 1);
@@ -354,10 +452,11 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
   });
   const sourceRect = useCallback(() => {
     const l = live.current;
-    if (l.shown === 'hidden') return null;
+    /* 질문 칸 안의 S 에서는 코치 창이 자라지 않는다 — 보통 시트로 */
+    if (l.shown === 'hidden' || t.get() > 0) return null;
     const f = dockFrame(p.get(), { ...l.geo, circleLeft: cLeft.get(), circleBottom: cBottom.get() }, sinkerBarCompact.get(), systemTabs);
     return dockDiscRect(f.disc, l.winH);
-  }, [p, cLeft, cBottom, systemTabs]);
+  }, [p, t, cLeft, cBottom, systemTabs]);
   useEffect(() => setCoachSourceProvider(sourceRect), [sourceRect]);
 
   /* 창이 S 로 돌아와 닿으면 S 가 한 번 받아 주고(눌림 · 되튐) 선다. 화면 읽기를 쓰면 손가락 자리를 S 로 돌려준다 */
@@ -393,7 +492,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
     []
   );
   const open = async () => {
-    if (!interactive) return;
+    if (!interactive || !home) return;
     const now = Date.now();
     if (now - lastOpen.current < 900) return;
     lastOpen.current = now;
@@ -437,7 +536,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
   const press = (x: number, y: number) => {
     /* 좌표가 없는 누름(보조 기기 등)은 그대로 코치 */
     if (!Number.isFinite(x) || !Number.isFinite(y)) return void open();
-    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length, 8, sinkerBarCompact.get(), systemTabs, p.get(), sinkerTabLift.get());
+    const hit = dockPressTarget({ x, y }, shown, { ...geo, circleLeft: targetLeft, circleBottom: targetBottom }, winH, shell.tabs.length, 8, sinkerBarCompact.get(), systemTabs, p.get(), sinkerTabLift.get(), t.get());
     if (hit.kind === 'coach') return void open();
     if (hit.kind === 'tab') {
       const t = shell.tabs[hit.index];
@@ -452,7 +551,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
     returnTap.current = null;
     if (!systemTabs || e.touches.length !== 1) return;
     const hit = dockPressTarget({ x: e.pageX, y: e.pageY }, 'bar', geo, winH, shell.tabs.length, 0,
-      sinkerBarCompact.get(), true, p.get(), sinkerTabLift.get());
+      sinkerBarCompact.get(), true, p.get(), sinkerTabLift.get(), t.get());
     const tab = hit.kind === 'tab' ? shell.tabs[hit.index] : null;
     if (tab) returnTap.current = { href: tab.href, owner: shell.owner, route: routeKey };
   };
@@ -545,10 +644,15 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
     }
   };
 
+  /* 지금 S 가 있는 칸 — 하단바 옆 · 동그라미 자리(p)에서 레슨 질문 칸(t)까지 한 식으로. 그림 · 유리 · 그림자가 모두 이것을 읽는다 */
+  const disc = useDerivedValue(() => {
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs);
+    return lessonDockFrame(t.value, f.disc, { x: anchorX.value, y: anchorY.value }, winH, heldLift.value ?? sinkerLessonLift.value);
+  });
+  const badgeStyle = useAnimatedStyle(() => ({ opacity: 1 - Math.min(1, t.value * 4) }));
   /* 그림자 · 가장자리 빛 · 유리 · 불투명 대체가 모두 이 한 모양(흔들림 squash · 길게 누르기 크기)을 쓴다 */
   const discStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs);
-    const d = dockDiscShape(f.disc, sq.value);
+    const d = dockDiscShape(disc.value, sq.value);
     return { left: d.left, bottom: d.bottom, width: d.width, height: d.height, transform: [...fingerTransform(pullX.value, pullY.value, pulse.value), { scale: hs.value }] };
   });
   /* S 그림 자리는 흔들리지 않는 기준 칸 — 바깥 겹(테두리)만 눌리고 부풀고, 안쪽 S 는 거의 그대로 서 있다(coach-mark.tsx) */
@@ -558,17 +662,15 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
    * takes the anisotropic stretch, tap pulse and squash. The inner S layer keeps a uniform scale.
    */
   const markFrame = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs);
-    const d = f.disc;
+    const d = disc.value;
     return { left: d.left, bottom: d.bottom, width: d.size, height: d.size, transform: [{ translateX: pullX.value }, { translateY: pullY.value }] };
   });
   const markScale = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs);
-    return { transform: [{ scale: f.disc.size / MARK }] };
+    return { transform: [{ scale: disc.value.size / MARK }] };
   });
   const markOuter = useAnimatedStyle(() => {
     /* The squash is in screen points on the glass disc; the ring is drawn at MARK and scaled to the disc, so convert q into artwork points */
-    const size = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs).disc.size;
+    const size = disc.value.size;
     const q = (sq.value * MARK) / Math.max(1, size);
     const h = hs.value;
     const stretch = fingerTransform(pullX.value, pullY.value, pulse.value).slice(2);
@@ -584,7 +686,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
   const markInner = useAnimatedStyle(() => ({ transform: [{ scale: dockInnerScale(hs.value) }] }));
   const glowStyle = useAnimatedStyle(() => ({ opacity: hl.value }));
   const capsuleStyle = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cLeft.value, circleBottom: cBottom.value }, sinkerBarCompact.value, systemTabs, lessonRail(t.value));
     return { left: f.capsule.left, bottom: f.capsule.bottom, width: f.capsule.width, height: f.capsule.height };
   });
   /* 누르는 자리 — 가는 모양의 S 자리(동그라미끼리 칸이 바뀔 때는 미끄러지는 자리를 따라간다). Beside the rail it is the painted disc. */
@@ -637,7 +739,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
         </>
       ) : null}
       {drawReplica && tabs.length > 0 ? (
-        <GhostGlyphs tabs={tabs} chosen={chosen} p={p} geo={geo} cl={cLeft} cb={cBottom} lens={col.lens} on={col.on} off={col.off} />
+        <GhostGlyphs tabs={tabs} labels={shell.labels} chosen={chosen} p={p} geo={geo} cl={cLeft} cb={cBottom} lens={col.lens} on={col.on} off={col.off} />
       ) : null}
       <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[styles.center, markFrame]}>
         {/* S 표시(coach/coach-mark.tsx — 승인된 싱커 프리즘 유리 그림) — 진짜 유리 동그라미 위에 판이 꼭 맞게 얹힌다(가장자리 빛과 두 겹이 되지 않게) */}
@@ -649,11 +751,11 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
         {/* 하단바와 움직임 줄이기에서는 테두리 밝기로 눌림 표시 */}
         <Animated.View style={[styles.glow, { borderColor: withAlpha(theme === 'light' ? '#0b1220' : '#ffffff', 0.55) }, glowStyle]} />
         {unread > 0 ? (
-          <View style={[styles.badge, { backgroundColor: c.danger, borderColor: c.page }]}>
+          <Animated.View style={[styles.badge, { backgroundColor: c.danger, borderColor: c.page }, badgeStyle]}>
             <Text allowFontScaling={false} style={styles.badgeText}>
               {unread > 9 ? '9+' : unread}
             </Text>
-          </View>
+          </Animated.View>
         ) : null}
       </Animated.View>
       {/*
@@ -671,10 +773,11 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
             if (tap && tap.owner === shell.owner && tap.route === routeKey && tap.href !== shell.active &&
                 shell.tabs.some(t => t.href === tap.href)) shell.pressTab?.(tap.href);
           }}
-          style={{ position: 'absolute', left: geo.left, bottom: geo.barBottom, width: geo.barWidth, height: DOCK.barHeight }}
+          style={{ position: 'absolute', left: geo.left, bottom: geo.barBottom, width: home ? geo.barWidth : geo.line, height: DOCK.barHeight }}
         />
       ) : null}
-      <Animated.View pointerEvents="box-none" style={[styles.hitWrap, hitStyle]}>
+      {/* 레슨에 있거나 오가는 동안은 S 를 누르는 자리가 없다 — 질문 칸이 그 자리를 받고, 비켜난 하단바 옆은 보이는 하단바 칸이 된다 */}
+      {!home ? null : <Animated.View pointerEvents="box-none" style={[styles.hitWrap, hitStyle]}>
         <Pressable
           ref={hitRef}
           testID="coach-dock-button"
@@ -702,7 +805,7 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
           hitSlop={4}
           style={styles.hit}
         />
-      </Animated.View>
+      </Animated.View>}
     </View>
   );
 }
@@ -711,8 +814,9 @@ function DockSurface({ shown, interactive, routeKey, topKey, slot }: {
  * 접히고 펴지는 동안 대신 그리는 칸 그림 · 선택판 — 셸 하단바와 같은 자리에 아이콘만 표시한다.
  * 손가락 · VoiceOver 는 받지 않는다(보이지 않는 칸이 눌리지 않게).
  */
-function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, on, off }: {
+function GhostGlyphs({ tabs, labels, chosen, p, geo, cl, cb, lens, on, off }: {
   tabs: DockTab[];
+  labels: boolean;
   chosen: number;
   p: SharedValue<number>;
   geo: DockGeometry;
@@ -726,7 +830,7 @@ function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, on, off }: {
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
       {chosen >= 0 ? <GhostLens k={chosen} n={tabs.length} p={p} geo={geo} cl={cl} cb={cb} color={lens} /> : null}
       {tabs.map((t, k) => (
-        <GhostTab key={t.href} tab={t} k={k} n={tabs.length} isChosen={k === chosen} p={p} geo={geo} cl={cl} cb={cb} color={k === chosen ? on : off} />
+        <GhostTab key={t.href} labels={labels} tab={t} k={k} n={tabs.length} isChosen={k === chosen} p={p} geo={geo} cl={cl} cb={cb} color={k === chosen ? on : off} />
       ))}
     </View>
   );
@@ -735,7 +839,7 @@ function GhostGlyphs({ tabs, chosen, p, geo, cl, cb, lens, on, off }: {
 function GhostLens({ k, n, p, geo, cl, cb, color }: { k: number; n: number; p: SharedValue<number>; geo: DockGeometry; cl: SharedValue<number>; cb: SharedValue<number>; color: string }) {
   /* 선택판도 칸을 따라 좁혀지고 벌어진다(R4) */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value, false, lessonRail(sinkerLessonDock.value));
     const w = (f.cells.right - f.cells.left) / Math.max(1, n);
     return {
       opacity: f.lens,
@@ -749,8 +853,9 @@ function GhostLens({ k, n, p, geo, cl, cb, color }: { k: number; n: number; p: S
   return <Animated.View style={[styles.ghostLens, { backgroundColor: color }, style]} />;
 }
 
-function GhostTab({ tab, k, n, isChosen, p, geo, cl, cb, color }: {
+function GhostTab({ tab, labels, k, n, isChosen, p, geo, cl, cb, color }: {
   tab: DockTab;
+  labels: boolean;
   k: number;
   n: number;
   isChosen: boolean;
@@ -765,7 +870,7 @@ function GhostTab({ tab, k, n, isChosen, p, geo, cl, cb, color }: {
    * 고른 칸은 알약 가운데로 모인다. 크기는 셸 하단바와 같은 최소 비율까지만 줄인다
    */
   const style = useAnimatedStyle(() => {
-    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value);
+    const f = dockFrame(p.value, { ...geo, circleLeft: cl.value, circleBottom: cb.value }, sinkerBarCompact.value, false, lessonRail(sinkerLessonDock.value));
     const slot = dockCellCenter(f.cells, k, n);
     const center = isChosen ? mix(slot, f.capsule.left + f.capsule.width / 2, f.gather) : slot;
     const shown = isChosen ? f.chosen : f.others;
@@ -780,9 +885,14 @@ function GhostTab({ tab, k, n, isChosen, p, geo, cl, cb, color }: {
   const beta = tab.locked && tab.lockReason === 'beta';
   return (
     <Animated.View style={[styles.ghostItem, tab.locked && !beta && { opacity: 0.55 }, style]}>
-      <View style={beta ? { opacity: LOCK_DIM } : undefined}>
+      <View style={[beta && { opacity: LOCK_DIM }, labels && { transform: [{ translateY: RAIL_LABEL.icon }] }]}>
         <Icon name={TAB_GLYPH[tab.icon] ?? 'house'} size={26} color={color} filled={isChosen && !beta} />
       </View>
+      {labels ? (
+        <Text allowFontScaling={false} numberOfLines={1} style={[styles.ghostLabel, { color }]}>
+          {tab.label}
+        </Text>
+      ) : null}
     </Animated.View>
   );
 }
@@ -808,5 +918,6 @@ const styles = StyleSheet.create({
   badgeText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
   ghostLens: { position: 'absolute', borderRadius: 999 },
   ghostItem: { position: 'absolute', width: GHOST_ITEM, height: GHOST_ITEM, alignItems: 'center', justifyContent: 'center' },
+  ghostLabel: { position: 'absolute', width: 80, left: (GHOST_ITEM - 80) / 2, top: GHOST_ITEM / 2 + RAIL_LABEL.text - RAIL_LABEL.line / 2, textAlign: 'center', fontSize: RAIL_LABEL.size, lineHeight: RAIL_LABEL.line, fontWeight: '500' },
   markArt: { width: MARK, height: MARK },
 });

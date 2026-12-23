@@ -15,6 +15,7 @@ import * as geometry from '~/compare/geometry';
 import * as events from '~/compare/pitch-events';
 import * as storage from '~/compare/storage';
 import * as sessionDraft from '~/compare/session-draft';
+import * as pickScope from '~/videos/pick-scope';
 import * as nav from '~/videos/compare-math';
 import * as wsLayout from '~/compare/workspace-layout';
 import * as wsContext from '~/compare/workspace-context';
@@ -771,6 +772,7 @@ function workbenchHarness(o: WbOpts) {
     '~/shell/icon': { Icon: 'Icon' },
     '~/shell/press': { Press: 'Press' },
     '~/shell/toast': { toast() {} },
+    '~/videos/pick-scope': pickScope,
     '~/videos/filters': { startPickUi() {} },
     '~/videos/gallery': { VideoGallery: 'VideoGallery' },
     '~/videos/store': { useMyVideos: () => ({ items: [] }) },
@@ -863,6 +865,7 @@ async function runPickerControls(check: Check) {
       '~/compare/recent-photos': { recentPhotosSupported: false, useRecentPhotos: () => ({ photos: { status: 'loading' } }) },
       '~/compare/workspace-layout': wsLayout,
       '~/compare/ui/workspace-parts': partsModule(react),
+      '~/videos/pick-scope': pickScope,
       '~/videos/filters': { useGalleryUi: () => [{ filter: { ...myVideos.EMPTY_VIDEO_FILTER, favoriteOnly: true }, order: 'new' }, () => {}] },
       '~/videos/gallery-parts': { FilterSheet: 'FilterSheet', MAX_FONT: 2, tileTextHeight: () => 56 },
       '~/videos/outbox': { videoOutbox: { subscribe() {}, snapshot: () => [] } },
@@ -916,6 +919,7 @@ async function runPickerControls(check: Check) {
       '~/compare/workspace-layout': wsLayout,
       '~/compare/ui/workspace-parts': partsModule(react),
       '~/pitch/store': { usePathThumbs: () => ({}) },
+      '~/videos/pick-scope': pickScope,
       '~/videos/filters': { useGalleryUi: () => [{ filter: myVideos.EMPTY_VIDEO_FILTER, order: 'new' }, () => {}] },
       '~/videos/gallery-parts': { MAX_FONT: 2, tileTextHeight: () => 60 },
       '~/videos/outbox': { videoOutbox: { subscribe() {}, snapshot: () => [] } },
@@ -989,6 +993,7 @@ async function runPickerControls(check: Check) {
         '~/compare/ui/compare-picker': { ComparePicker: 'ComparePicker' },
         '~/compare/ui/workbench': {},
         '~/shell/toast': { toast() {} },
+        '~/videos/pick-scope': pickScope,
         '~/videos/filters': { startPickUi() {} },
         '~/videos/store': { useMyVideos: () => ({ items: [] }) },
         '~/videos/text': { todayKey: () => '2026-11-30' },

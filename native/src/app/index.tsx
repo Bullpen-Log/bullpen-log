@@ -1,7 +1,7 @@
 import { SafeAreaInsetsContext, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { showAppAlert } from '~/shell/app-dialog';
 import { useSystemTabs } from '~/shell/tab-bar-compact';
-import { contentBarIntent, iconBarOcclusion } from '~/shell/tab-bar-motion';
+import { contentBarIntent, iconBarOcclusion, pitchLead } from '~/shell/tab-bar-motion';
 import { CoachHeader } from '~/coach/fixed-header';
 import { dockBarClearance, dockBarReserve } from '~/coach/dock-model';
 import { clearDockShell, publishDockShell, useDockBarTouchable, useDockHeld } from '~/coach/dock-store';
@@ -83,7 +83,9 @@ import { drainOutbox, setOutboxOwner } from '~/workout/outbox';
 import { drainChecks } from '~/armcare/outbox';
 import { sendCheck } from '~/armcare/send';
 import { PitchExit, PitchTab } from '~/pitch/tab';
-import { orderSinkerTabs, pitchEntry, pitchHref, pitchPane, pitchTabs, stalePitchView, PITCH_VIDEO, type PitchPane } from '~/pitch/navigation';
+import { DRILL_LIBRARY, orderSinkerTabs, pitchBackStep, pitchEntry, pitchHref, pitchPane, pitchTabs, stalePitchView, PITCH_VIDEO, type PitchPane } from '~/pitch/navigation';
+import { closePitchInner, pitchInnerNow, usePitchInnerCount } from '~/pitch/pitch-back';
+import { resetPitchLesson } from '~/pitch/lesson/store';
 import { PitchRail } from '~/shell/pitch-rail';
 import { DEFAULT_SPORT_BARS, DEFAULT_TABS, TAB_BAR_HEIGHT, TabBar, useTabBarOcclusion, withoutDugout, type ShellTab, type SportKey } from '~/shell/tab-bar';
 import { TabPager } from '~/shell/tab-pager';
@@ -313,6 +315,8 @@ function resetAccount() {
   resetFavorites();
   resetRoutineTargets();
   resetPitchTodayCache();
+  /* 레슨에서 고른 고민 · 주고받은 말 · 받는 중인 답 */
+  resetPitchLesson();
   resetVelocityDayCache();
   resetImported();
   resetScanned();
@@ -442,10 +446,13 @@ export default function SiteScreen() {
   /* 로그인한 계정(유료 여부와 상관없이) — AI 코치 하단 버튼이 계정마다 안 읽은 수를 따로 둔다 */
   const [meId, setMeId] = useState<string | null>(null);
   const [typing, setTyping] = useState(false);
+  /* 자판이 하단바 줄을 덮는 동안 — 오르기 시작할 때부터 다 내려갈 때까지. 그 줄의 투구 나가기 단추를 위 막대로 올린다 */
+  const [rowCovered, setRowCovered] = useState(false);
   useEffect(() => {
-    const show = Keyboard.addListener('keyboardDidShow', () => setTyping(true));
-    const hide = Keyboard.addListener('keyboardDidHide', () => setTyping(false));
-    return () => { show.remove(); hide.remove(); };
+    const rise = Keyboard.addListener('keyboardWillShow', () => setRowCovered(true));
+    const show = Keyboard.addListener('keyboardDidShow', () => { setTyping(true); setRowCovered(true); });
+    const hide = Keyboard.addListener('keyboardDidHide', () => { setTyping(false); setRowCovered(false); });
+    return () => { rise.remove(); show.remove(); hide.remove(); };
   }, []);
   const [meOk, setMeOk] = useState(false);
   const [meTry, setMeTry] = useState(0);
@@ -1117,6 +1124,8 @@ export default function SiteScreen() {
   if (pitchLog !== showVideos) setPitchLog(showVideos);
   /* 웹을 못 불러와도(꺼진 망에서 켬) 탭 막대 · 앱 탭은 그대로 쓴다 — 사이트가 '막대 켬'을 못 알려 주니 실패면 켠 것으로 본다 */
   const barShown = (barOn || failed) && !webFront && !isCheckinPath(path);
+  /* 투구 나가기는 한 번에 하나 — 하단바 왼쪽 단추가 보이면 거기, 하단바가 없거나 자판에 덮이면 위 막대 */
+  const exitAbove = !barShown || rowCovered;
   /*
    * 지금 공간(계약 8절) — 팀 · 레슨장이면 웹뷰 · 내 싱커 판 위에 조직 공간을 덮고 아래 탭을 그 공간 · 역할 것으로 바꾼다. 내 싱커 상태(탭 · 종목 바 · 판)는
    * 손대지 않아 돌아오면 그대로다. 웹이 보내는 막대 알림은 내 싱커 상태에만 적힌다. 로그인 전(meOk 아님)에는 늘 내 싱커 모양.
@@ -1143,9 +1152,17 @@ export default function SiteScreen() {
   const { width: winW } = useWindowDimensions();
   // The Coach return layer and the visible rail must use the same destinations.
   const rootTabs = tabs.filter((t) => t.href !== COACH_PATH);
-  const subTabs = pitchTabs(videoAllowed);
+  /* 드릴 영상 · 레슨은 드릴 목록 화면(/library/mechanics)과 같은 열람 권한 */
+  const drillAllowed = open(DRILL_LIBRARY);
+  const subTabs = pitchTabs(videoAllowed, drillAllowed);
+  /* 투구 레슨이 보이는 동안 코치 S 는 질문 칸으로 들어간다(coach/dock-lesson.ts) */
+  const showLesson = showPitch && !showVideos && pane === 'lesson';
   const mainTabs = showPitch ? subTabs : rootTabs;
-  const dockTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, mainTabs.length) : 0;
+  const rootTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, rootTabs.length) : 0;
+  const pitchTrail = dockOpen && !inOrg ? dockBarReserve(winW, insets, subTabs.length, true) : 0;
+  const dockTrail = showPitch ? pitchTrail : rootTrail;
+  const lineWidth = Math.min(448, winW - Math.max(20, insets.left) - Math.max(20, insets.right));
+  const splitLead = pitchLead(lineWidth - pitchTrail);
   /* 탭 판 넷의 본문 끝 여백 — 막대가 실제로 가리는 높이(바닥 안전 영역 포함, 2026-10-26). 예전 TAB_BAR_HEIGHT(49)는 안전 영역을 안 넣어 끝이 막대 밑에 깔렸다 */
   /* Sinker rail (SINKER-TAB-GLASS r1): content ends above the painted 62 pt rail; the raise is counted once in iconBarOcclusion */
   const orgBarBottom = useTabBarOcclusion();
@@ -1166,17 +1183,34 @@ export default function SiteScreen() {
     setBarCompact(false);
     navTo.current('/today');
   }, []);
+  /* 뒤로 — 열린 상세 · 고른 고민 → 투구 홈 → 싱커 홈(pitch/navigation.ts pitchBackStep) */
+  const pitchInner = usePitchInnerCount();
+  const pitchInside = pane !== 'home' || pitchLog || pitchInner > 0;
+  const toPitchHome = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    toPitchHome.current = () => {
+      setPane('home');
+      if (pitchLog) openWeb('/videos');
+    };
+  });
+  const backPitch = useCallback(() => {
+    const step = pitchBackStep({ pane, videos: pitchLog, inner: pitchInnerNow() });
+    if (step === 'exit') return exitPitch();
+    Keyboard.dismiss();
+    if (step === 'inner') closePitchInner();
+    else toPitchHome.current();
+  }, [pane, pitchLog, exitPitch]);
   useFocusEffect(useCallback(() => {
     if (!showPitch || inOrg || typing) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      exitPitch();
+      backPitch();
       return true;
     });
     return () => sub.remove();
-  }, [showPitch, inOrg, typing, exitPitch]));
+  }, [showPitch, inOrg, typing, backPitch]));
   const pitchSlot =
     today && seenPitch && !pitchTab?.locked && open('/videos') ? (
-      <PitchTab sharedHeader={coachEnabled} key="pitch" pane={pane} onPane={setPane} onExit={exitPitch}
+      <PitchTab sharedHeader={coachEnabled} key="pitch" pane={pane} onPane={setPane} onExit={exitAbove ? backPitch : undefined} onLeave={exitPitch} drills={drillAllowed}
         today={today} bottom={tabBottom} onWeb={openWeb} onTab={goTab} log={pitchLog} recordsTab={recordsTab} />
     ) : null;
   const trainingSlot = today && seenTraining && open(TRAINING_HOME_HREF) ? <TrainingTab sharedHeader={coachEnabled} key="training" today={today} bottom={tabBottom} onWeb={openWeb} /> : null;
@@ -1188,12 +1222,13 @@ export default function SiteScreen() {
   const nutritionSlot =
     today && seenNutrition && open('/nutrition') ? <NutritionTab key="nutrition" today={today} bottom={tabBottom} onWebNutrition={openWebNutrition} /> : null;
 
-  /* 가이드와 교정은 앱 안에서만 전환한다. 영상은 기존 접근 검사와 날짜 이동 경로를 쓴다. */
+  /* 드릴 영상과 레슨은 앱 안에서만 전환한다. 내 영상은 기존 접근 검사와 날짜 이동 경로를 쓴다. */
   const pressVisibleTab = (t: ShellTab) => {
     if (!showPitch) return pressTab(t);
     const next = pitchPane(t.href);
     if (!next) return;
     if (next === 'videos') return openWeb(PITCH_VIDEO);
+    if (t.locked) return noticeLocked();
     setPane(next);
     if (pitchLog) {
       Keyboard.dismiss();
@@ -1227,6 +1262,9 @@ export default function SiteScreen() {
       barShown: barShown && !inOrg,
       inOrg,
       onCoachTab: showCoach,
+      lesson: showLesson,
+      /* 두 줄 모두 그림만 — 이름은 화면 읽기에만 남는다 */
+      labels: false,
       /* 셸 안에서 버튼을 두지 않는 웹 자리 — 웹 설정 · 내 정보 창(webFront), 웹 알림, 체크인 흐름 */
       shellHidden: webFront || isCheckinPath(path) || isCheckinPath(webLoc) || path === '/notifications' || path.startsWith('/notifications/') || path.startsWith('/settings'),
       tabs: mainTabs,
@@ -1325,7 +1363,7 @@ export default function SiteScreen() {
         </View>
       )}
       {fixedHeader && !inOrg && coachOwner && (
-        <CoachHeader key={coachOwner} leading={showPitch ? <PitchExit onExit={exitPitch} /> : undefined}
+        <CoachHeader key={coachOwner} leading={showPitch && exitAbove ? <PitchExit onExit={backPitch} inside={pitchInside} /> : undefined}
           onNotice={() => pushOpen({ pathname: '/notice', params: { date: today ?? undefined } })} />
       )}
       {/* 홈 밖의 탭은 위 막대가 없어 시계 자리를 막으로 덮는다(웹 data-top-veil) */}
@@ -1363,8 +1401,9 @@ export default function SiteScreen() {
           importantForAccessibility={dockHeld ? 'no-hide-descendants' : 'auto'}
           style={[StyleSheet.absoluteFill, dockHeld && !systemTabs && styles.held]}
         >
-          <PitchRail compact={barCompact} pitching={showPitch} root={rootTabs} pitch={subTabs} trail={dockTrail} active={mainActive}>
-            <TabBar tabs={mainTabs} active={mainActive} onPress={pressVisibleTab}
+          <PitchRail lead={splitLead} onExit={backPitch} inside={pitchInside} covered={rowCovered} compact={barCompact} pitching={showPitch} root={rootTabs} pitch={subTabs}
+            lineWidth={lineWidth} rootTrail={rootTrail} pitchTrail={pitchTrail} active={mainActive}>
+            <TabBar lead={showPitch ? splitLead : 0} tabs={mainTabs} active={mainActive} onPress={pressVisibleTab}
               compact={barCompact} onExpand={() => setBarCompact(false)}
               popTo={showPitch || atSportRoot ? null : sportRoot} trail={dockTrail} />
           </PitchRail>

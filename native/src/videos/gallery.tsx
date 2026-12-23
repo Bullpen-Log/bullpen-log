@@ -2,7 +2,7 @@ import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { router, useFocusEffect } from 'expo-router';
+import { router, useFocusEffect, type Href } from 'expo-router';
 import { type ReactNode, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
@@ -47,6 +47,10 @@ import { drainVideos, removeQueuedVideo, retryVideo, takeAdded, useVideoDraft, v
 import { refreshMyVideos, toggleFavorite, useMyVideos } from './store';
 import { durationText, monthText, todayKey, videoCaption, videoDateText } from './text';
 import { useDockBottom } from '~/coach/dock-room';
+import { PaneTitle, paneSide } from '~/pitch/pane';
+import { dayKind, pitchClips } from '~/pitch/my-clips';
+import { canOpen, pushOpen, useRelease } from '~/shell/release';
+import { useFocusRefresh, useOnTabActive, useRetapTop, useTabActive } from '~/shell/tab-pager';
 
 /**
  * 내 영상 갤러리(2026-10-29 시안) — 목록 화면(app/my-videos/index.tsx)과 비교의 B 고르기(app/pitch/compare.tsx)가 같은 부품 · 데이터 · 조건을 쓴다.
@@ -94,15 +98,34 @@ export type PickProps = {
 };
 export type PickAction = { label: string; icon: IconName; onPress: () => void; busy?: boolean };
 
-export function VideoGallery({ pick }: { pick?: PickProps }) {
-  const scope = pick ? 'pick' : 'main';
+/**
+ * 투구 탭의 '내 영상' 칸(PITCH-FOUR-02-R1 7절) — 같은 부품 · 데이터로 내 투구 촬영본만 날짜별 두 열로. 처음엔 비교 · 추가만 보이고, 찾기 · 즐겨찾기 · 날짜는
+ * 돋보기를 눌러 편다. 조건 · 보던 자리는 홈에서 연 내 영상과 따로 둔다.
+ */
+export type PaneProps = {
+  bottom: number;
+  /** 날짜별 기록(달력 · 목록 · 영상 없는 날) — 날짜를 주면 그날을 연 채로 */
+  onDates: (date?: string) => void;
+  /** 구속 측정 클립이 있는 날(이 갤러리에는 넣지 않는다 — lib/my-videos-load.ts). 가장 최근 날로 이어 준다 */
+  velocity: { days: number; latest: string } | null;
+};
+
+export function VideoGallery({ pick, pane }: { pick?: PickProps; pane?: PaneProps }) {
+  const scope = pick ? 'pick' : pane ? 'pitch' : 'main';
   const c = usePalette();
   const inset = useSafeAreaInsets();
-  const dockPad = useDockBottom(inset.bottom + (pick ? 120 : 32));
+  const dockRoom = useDockBottom(inset.bottom + (pick ? 120 : 32));
+  const dockPad = pane ? pane.bottom + 24 : dockRoom;
+  const active = useTabActive();
+  const release = useRelease();
   const { width: winW, fontScale } = useWindowDimensions();
   const { items, error, loading, fresh } = useMyVideos();
   const [ui, setUi] = useGalleryUi(scope);
-  const { filter, order, mode } = ui;
+  const { filter, order } = ui;
+  const mode = pane ? 'grid' : ui.mode;
+  const side = pane ? paneSide(winW) : SIDE;
+  useOnTabActive(() => void (pane && refreshMyVideos()));
+  useFocusRefresh(() => void (pane && refreshMyVideos()));
   const setFilter = useCallback((f: VideoFilter) => setUi({ filter: f }), [setUi]);
   const [text, setText] = useState(filter.text);
   const q = useDeferredValue(text);
@@ -117,11 +140,13 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
   /* 아직 못 보낸 영상(동기화 대기) — 서버 목록에 생기면 그쪽이 이긴다(같은 경로는 하나) */
   const pending = useSyncExternalStore(videoOutbox.subscribe, videoOutbox.snapshot);
   const pendingPaths = useMemo(() => new Set(pending.map((v) => v.path)), [pending]);
+  const inPitch = pane != null;
   const all = useMemo(() => {
+    if (inPitch) return pitchClips(items ?? [], pending);
     const have = new Set((items ?? []).map((v) => v.path));
     const extra = pending.filter((v) => !have.has(v.path));
     return extra.length ? [...extra, ...(items ?? [])].sort(compareItems) : (items ?? []);
-  }, [items, pending]);
+  }, [items, pending, inPitch]);
 
   /* 즐겨찾기만 보는 중에 별을 끈 영상 — 조건을 바꿀 때까지 자리에 둔다(목록이 툭 줄어 보던 자리를 잃지 않게) */
   const [keep, setKeep] = useState<ReadonlySet<string>>(new Set());
@@ -140,18 +165,19 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
   /* 영상 추가에서 돌아왔을 때 — 방금 저장한 영상이 지금 조건 · 즐겨찾기에 가려 안 보이면 알린다(조건 · 위치는 그대로) */
   useFocusEffect(
     useCallback(() => {
-      if (pick) return;
+      if (pick || !active) return;
       const added = takeAdded();
       if (added && all.some((v) => v.path === added) && !rows.some((r) => r.item.path === added))
         toast('방금 저장한 영상은 지금 조건에서 안 보여요. 조건을 지우면 보여요.', 'info');
-    }, [pick, all, rows])
+    }, [pick, active, all, rows])
   );
 
   /* 칸 크기 — 실제 목록 폭 · 글자 배율로(기기 이름이 아니라). 좁거나 큰 글씨면 열을 줄이고 넓은 아이패드는 늘린다(폰 목업 폭으로 묶지 않음) */
   const [listW, setListW] = useState(winW);
   const fs = Math.min(Math.max(fontScale, 1), MAX_FONT);
-  const inner = Math.min(listW, mode === 'grid' ? WIDE_MAX : CONTENT_MAX) - SIDE * 2;
-  const cols = mode === 'grid' ? Math.max(1, Math.min(6, Math.floor((inner + GAP) / (150 * Math.min(fs, 1.6) + GAP)))) : 1;
+  const inner = Math.min(listW, mode === 'grid' ? WIDE_MAX : CONTENT_MAX) - side * 2;
+  /* 투구 탭은 폰에서 늘 두 열, 큰 글씨면 한 열 */
+  const cols = pane ? (fontScale >= 1.35 ? 1 : Math.max(2, Math.min(5, Math.floor((inner + GAP) / (200 + GAP))))) : mode === 'grid' ? Math.max(1, Math.min(6, Math.floor((inner + GAP) / (150 * Math.min(fs, 1.6) + GAP)))) : 1;
   const tileW = Math.floor((inner - GAP * (cols - 1)) / cols);
   /* 장면 칸 — 세로 영상이 많아 4:5(가로 영상은 위아래 판 · 세로 영상은 양옆 판, 자르지 않음). 한 열이면 너무 길지 않게 */
   const thumbH = Math.round(Math.min((tileW * 5) / 4, 420));
@@ -275,6 +301,9 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
     },
     [sections.length]
   );
+  useRetapTop(() => {
+    if (pane && sections.length) listRef.current?.scrollToLocation({ sectionIndex: 0, itemIndex: 0, viewPosition: 0, animated: true });
+  });
   const firstFilter = useRef(filterKey);
   useEffect(() => {
     if (firstFilter.current === filterKey) return;
@@ -380,9 +409,9 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
         toast('아직 동기화 대기 중이에요. 연결되면 저장이 끝나요. 영상은 이 기기에 그대로 있어요.', 'info');
         return;
       }
-      router.push({ pathname: '/my-videos/view' as never, params: { path: v.path } });
+      router.push({ pathname: '/my-videos/view' as never, params: { path: v.path, ...(inPitch ? { scope: 'pitch' } : {}) } });
     },
-    [pick, blockedOf, pendingPaths]
+    [pick, blockedOf, pendingPaths, inPitch]
   );
   const kind = 'pitch';
   /* 빈 목록의 단추도 + 시트와 같은 화면으로 바로(시트의 두 길과 같음) */
@@ -452,8 +481,8 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
       ) : (
         <EmptyState
           icon="film"
-          title="아직 영상이 없어요"
-          text="찍거나 가져온 영상은 운동량 없이 여기 남아요. 기록에 붙인 영상도 여기 모여요."
+          title={pane ? '투구 영상이 없어요' : '아직 영상이 없어요'}
+          text={pane ? null : '찍거나 가져온 영상은 운동량 없이 여기 남아요. 기록에 붙인 영상도 여기 모여요.'}
           actions={[
             { label: '앨범에서 가져오기', onPress: () => addFrom('album'), primary: true },
             { label: '촬영하기', onPress: () => addFrom('camera') },
@@ -493,24 +522,64 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
       : ' ';
 
   const pickCanNext = !pick ? false : pick.foot ? pick.foot.enabled : pick.start ? pick.start.picked.length > 0 : !!pick.selected;
-  const header = (
-    <View style={{ paddingTop: inset.top + 4, backgroundColor: c.page, zIndex: 1 }}>
-      <View style={styles.bar}>
-        <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={pick ? pick.onBack : () => router.back()} hitSlop={6} style={styles.barButton}>
-          <Icon name="back" size={22} color={c.link} />
-        </Pressable>
-        <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.6} style={[styles.title, { color: c.ink }]}>
-          {pick?.title ?? (pick?.start ? '영상 비교' : pick ? '비교할 영상' : '내 영상')}
-        </Text>
-        {pick ? (
-          <View style={styles.barButton} />
+  /* 투구 탭 — 찾기 도구는 필요할 때 편다. 조건이 켜져 있으면 접지 않는다(왜 적게 보이는지 알 수 있게) */
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const locked = narrowed || filter.favoriteOnly || order === 'old';
+  const tools = !pane || toolsOpen || locked;
+  const paneBar = pane ? (
+    <View style={{ paddingHorizontal: side, paddingBottom: 4 }}>
+      <PaneTitle title="내 영상">
+        {canOpen('/pitch/compare', release) && all.length > 0 ? (
+          <Press accessibilityRole="button" accessibilityLabel="영상 비교" onPress={() => pushOpen({ pathname: '/pitch/compare' as Href as never, params: { new: '1', pick: '1', src: 'my-videos', scope: 'pitch' } })} style={styles.paneText}>
+            <Text style={[TYPE.buttonCompact, { color: c.link }]}>비교</Text>
+          </Press>
+        ) : null}
+        {all.length > 0 ? (
+          <Press
+            testID="clip-tools"
+            accessibilityRole="button"
+            accessibilityLabel="찾기 · 날짜 · 즐겨찾기"
+            accessibilityState={{ expanded: tools, disabled: locked }}
+            disabled={locked}
+            onPress={() => setToolsOpen(!toolsOpen)}
+            style={styles.barButton}
+          >
+            <Icon name="search" size={20} color={tools ? c.link : c.ink} />
+          </Press>
+        ) : null}
+        {all.length > 0 ? (
+          <Press accessibilityRole="button" accessibilityLabel="영상 더하기" onPress={openAdd} style={[styles.paneAdd, { backgroundColor: c.chip }]}>
+            <Icon name="plus" size={20} color={c.ink} />
+          </Press>
         ) : (
-          <Press accessibilityRole="button" accessibilityLabel="영상 더하기" onPress={openAdd} style={[styles.addButton, { backgroundColor: withAlpha(c.action, 0.12) }]}>
-            <Icon name="plus" size={22} color={c.link} />
+          /* 빈 화면에는 아래 촬영 · 가져오기가 있다 — 영상 없는 날의 기록으로 가는 길만 남긴다 */
+          <Press accessibilityRole="button" accessibilityLabel="날짜별 기록, 달력과 목록" onPress={() => pane.onDates()} style={styles.barButton}>
+            <Icon name="calendar-days" size={20} color={c.ink} />
           </Press>
         )}
-      </View>
-      <View style={[styles.controls, { maxWidth: WIDE_MAX }]}>
+      </PaneTitle>
+    </View>
+  ) : null;
+  const header = (
+    <View style={{ paddingTop: pane ? 12 : inset.top + 4, backgroundColor: c.page, zIndex: 1 }}>
+      {paneBar ?? (
+        <View style={styles.bar}>
+          <Pressable accessibilityRole="button" accessibilityLabel="뒤로" onPress={pick ? pick.onBack : () => router.back()} hitSlop={6} style={styles.barButton}>
+            <Icon name="back" size={22} color={c.link} />
+          </Pressable>
+          <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={1.6} style={[styles.title, { color: c.ink }]}>
+            {pick?.title ?? (pick?.start ? '영상 비교' : pick ? '비교할 영상' : '내 영상')}
+          </Text>
+          {pick ? (
+            <View style={styles.barButton} />
+          ) : (
+            <Press accessibilityRole="button" accessibilityLabel="영상 더하기" onPress={openAdd} style={[styles.addButton, { backgroundColor: withAlpha(c.action, 0.12) }]}>
+              <Icon name="plus" size={22} color={c.link} />
+            </Press>
+          )}
+        </View>
+      )}
+      <View style={[styles.controls, { maxWidth: WIDE_MAX, paddingHorizontal: side }]}>
         {pick && !pick.start && (pick.a || pick.fixed) ? <PickA a={pick.a} side={pick.fixed?.side ?? 'A'} title={pick.fixed?.title ?? null} /> : null}
         {pick && (pick.start?.actions ?? pick.actions)?.length ? (
           <View style={styles.startActions}>
@@ -548,85 +617,98 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
             </Text>
           </Press>
         ) : null}
-        <View style={styles.searchRow}>
-          <View style={[styles.search, { backgroundColor: c.card, boxShadow: c.float }]}>
-            <Icon name="search" size={17} color={c.muted} />
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="날짜 · 메모 검색"
-              placeholderTextColor={c.muted}
-              accessibilityLabel="영상 검색 — 영상 메모 · 기록 총평 · 감각 칩 · 종류 · 날짜에서 찾아요"
-              returnKeyType="search"
-              maxFontSizeMultiplier={1.6}
-              style={[styles.input, { color: c.ink }]}
-            />
-            {text ? (
-              <Press accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={10} onPress={() => setText('')} style={styles.clear}>
-                <Icon name="x" size={14} color={c.muted} />
+        {tools ? (
+          <>
+            <View style={styles.searchRow}>
+              <View style={[styles.search, { backgroundColor: c.card, boxShadow: c.float }]}>
+                <Icon name="search" size={17} color={c.muted} />
+                <TextInput
+                  value={text}
+                  onChangeText={setText}
+                  placeholder="날짜 · 메모 검색"
+                  placeholderTextColor={c.muted}
+                  accessibilityLabel="영상 검색 — 영상 메모 · 기록 총평 · 감각 칩 · 종류 · 날짜에서 찾아요"
+                  returnKeyType="search"
+                  maxFontSizeMultiplier={1.6}
+                  style={[styles.input, { color: c.ink }]}
+                />
+                {text ? (
+                  <Press accessibilityRole="button" accessibilityLabel="검색어 지우기" hitSlop={10} onPress={() => setText('')} style={styles.clear}>
+                    <Icon name="x" size={14} color={c.muted} />
+                  </Press>
+                ) : null}
+              </View>
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={chips.length ? `필터, 켜진 조건 ${chips.length}개` : '필터'}
+                onPress={() => setSheet('filter')}
+                style={[styles.filterBtn, { backgroundColor: c.card, boxShadow: c.float }]}
+              >
+                <Icon name="settings2" size={19} color={c.link} />
+                {chips.length || order === 'old' ? <View style={[styles.dot, { backgroundColor: c.action }]} /> : null}
+              </Press>
+            </View>
+            <View style={styles.toolRow}>
+              <View style={[styles.scopes, { backgroundColor: withAlpha(c.ink, 0.06) }]} accessibilityRole="tablist">
+                <ScopeTab on={!filter.favoriteOnly} label="전체" onPress={() => filter.favoriteOnly && setFilter({ ...filter, favoriteOnly: false })} />
+                <ScopeTab on={filter.favoriteOnly} label="즐겨찾기" star onPress={() => !filter.favoriteOnly && setFilter({ ...filter, favoriteOnly: true })} />
+              </View>
+              <View style={{ flex: 1 }} />
+              <ToolButton icon="calendar-days" label="월로 이동" onPress={() => setSheet('month')} />
+              {pane ? null : (
+                <ToolButton
+                  icon={mode === 'grid' ? 'list' : 'squares'}
+                  label={mode === 'grid' ? '목록으로 보기' : '그리드로 보기'}
+                  onPress={() => setUi({ mode: mode === 'grid' ? 'list' : 'grid' })}
+                />
+              )}
+            </View>
+            <View style={styles.status}>
+              <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.ink, fontWeight: '700' }]} numberOfLines={1}>
+                {countText}
+              </Text>
+              {chips.length ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
+                  {chips.map((ch) => (
+                    <Press
+                      key={ch.key}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${ch.label} 조건 지우기`}
+                      onPress={() => setFilter(clearChip(filter, ch.key))}
+                      style={[styles.activeChip, { borderColor: c.line }]}
+                    >
+                      <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.ink }]} numberOfLines={1}>
+                        {ch.label}
+                      </Text>
+                      <Icon name="x" size={12} color={c.muted} />
+                    </Press>
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={{ flex: 1 }} />
+              )}
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={`정렬 ${order === 'new' ? '최신순' : '오래된순'}, 눌러서 바꾸기`}
+                onPress={() => setUi({ order: order === 'new' ? 'old' : 'new' })}
+                hitSlop={8}
+                style={styles.sort}
+              >
+                <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>
+                  {order === 'new' ? '최신순' : '오래된순'}
+                </Text>
+                <Icon name="arrow-up-down" size={14} color={c.link} />
+              </Press>
+            </View>
+            {pane ? (
+              <Press accessibilityRole="button" accessibilityLabel="날짜별 기록, 달력과 목록" onPress={() => pane.onDates()} style={[styles.dates, { backgroundColor: c.chip }]}>
+                <Icon name="calendar-days" size={17} color={c.link} />
+                <Text style={[TYPE.buttonCompact, { flex: 1, color: c.ink }]}>날짜별 기록</Text>
+                <Icon name="chevron-right" size={16} color={c.muted} />
               </Press>
             ) : null}
-          </View>
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={chips.length ? `필터, 켜진 조건 ${chips.length}개` : '필터'}
-            onPress={() => setSheet('filter')}
-            style={[styles.filterBtn, { backgroundColor: c.card, boxShadow: c.float }]}
-          >
-            <Icon name="settings2" size={19} color={c.link} />
-            {chips.length || order === 'old' ? <View style={[styles.dot, { backgroundColor: c.action }]} /> : null}
-          </Press>
-        </View>
-        <View style={styles.toolRow}>
-          <View style={[styles.scopes, { backgroundColor: withAlpha(c.ink, 0.06) }]} accessibilityRole="tablist">
-            <ScopeTab on={!filter.favoriteOnly} label="전체" onPress={() => filter.favoriteOnly && setFilter({ ...filter, favoriteOnly: false })} />
-            <ScopeTab on={filter.favoriteOnly} label="즐겨찾기" star onPress={() => !filter.favoriteOnly && setFilter({ ...filter, favoriteOnly: true })} />
-          </View>
-          <View style={{ flex: 1 }} />
-          <ToolButton icon="calendar-days" label="월로 이동" onPress={() => setSheet('month')} />
-          <ToolButton
-            icon={mode === 'grid' ? 'list' : 'squares'}
-            label={mode === 'grid' ? '목록으로 보기' : '그리드로 보기'}
-            onPress={() => setUi({ mode: mode === 'grid' ? 'list' : 'grid' })}
-          />
-        </View>
-        <View style={styles.status}>
-          <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.ink, fontWeight: '700' }]} numberOfLines={1}>
-            {countText}
-          </Text>
-          {chips.length ? (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }} style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
-              {chips.map((ch) => (
-                <Press
-                  key={ch.key}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${ch.label} 조건 지우기`}
-                  onPress={() => setFilter(clearChip(filter, ch.key))}
-                  style={[styles.activeChip, { borderColor: c.line }]}
-                >
-                  <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.ink }]} numberOfLines={1}>
-                    {ch.label}
-                  </Text>
-                  <Icon name="x" size={12} color={c.muted} />
-                </Press>
-              ))}
-            </ScrollView>
-          ) : (
-            <View style={{ flex: 1 }} />
-          )}
-          <Press
-            accessibilityRole="button"
-            accessibilityLabel={`정렬 ${order === 'new' ? '최신순' : '오래된순'}, 눌러서 바꾸기`}
-            onPress={() => setUi({ order: order === 'new' ? 'old' : 'new' })}
-            hitSlop={8}
-            style={styles.sort}
-          >
-            <Text maxFontSizeMultiplier={1.6} style={[TYPE.sub, { color: c.link, fontWeight: '600' }]}>
-              {order === 'new' ? '최신순' : '오래된순'}
-            </Text>
-            <Icon name="arrow-up-down" size={14} color={c.link} />
-          </Press>
-        </View>
+          </>
+        ) : null}
         {error && items ? (
           <Pressable accessibilityRole="button" onPress={() => void refreshMyVideos()} style={[styles.banner, { backgroundColor: withAlpha(c.warn, 0.12) }]}>
             <Text style={[TYPE.sub, { color: c.ink }]}>
@@ -670,7 +752,7 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
           keyboardShouldPersistTaps="handled"
           onScrollToIndexFailed={() => {}}
           contentContainerStyle={{
-            paddingHorizontal: SIDE,
+            paddingHorizontal: side,
             paddingBottom: dockPad,
             width: '100%',
             maxWidth: mode === 'grid' ? WIDE_MAX : CONTENT_MAX,
@@ -679,16 +761,32 @@ export function VideoGallery({ pick }: { pick?: PickProps }) {
           renderSectionHeader={({ section }) => {
             const sd = section as unknown as SectionData;
             const n = sd.data.reduce((k, x) => k + (Array.isArray(x) ? x.length : 1), 0);
-            return <GroupHead height={headH} date={sd.date} month={sd.month} count={n} today={today} />;
+            const kind = pane && sd.date && !sd.month ? dayKind(sd.data.flatMap((x) => (Array.isArray(x) ? x : [x])).map((r) => r.item)) : null;
+            return <GroupHead height={headH} date={sd.date} month={sd.month} count={n} today={today} kind={kind} />;
           }}
           renderItem={renderItem}
           ListEmptyComponent={empty}
           ListFooterComponent={
-            !pick && usage && usage.n > 0 && rows.length ? (
-              <Text style={[TYPE.sub, { color: c.muted, paddingTop: 12 }]}>
-                이 기기에 둔 영상 {usage.n}개 · {usage.bytes >= 1e9 ? `${(usage.bytes / 1e9).toFixed(1)}GB` : `${Math.round(usage.bytes / 1e6)}MB`}. 앱 안 보관이라 백업이 아니에요. 앱을 지우면 함께 사라져요.
-              </Text>
-            ) : undefined
+            <>
+              {pane?.velocity ? (
+                <Press
+                  accessibilityRole="button"
+                  accessibilityLabel={`구속 측정 영상, ${pane.velocity.days}일, 날짜별 기록에서 보기`}
+                  onPress={() => pane.onDates(pane.velocity!.latest)}
+                  style={[styles.dates, { backgroundColor: c.chip, marginTop: 12 }]}
+                >
+                  <Icon name="radar" size={17} color={c.link} />
+                  <Text style={[TYPE.buttonCompact, { flex: 1, color: c.ink }]}>구속 측정 영상</Text>
+                  <Text style={[TYPE.sub, { color: c.muted }]}>{`${pane.velocity.days}일`}</Text>
+                  <Icon name="chevron-right" size={16} color={c.muted} />
+                </Press>
+              ) : null}
+              {!pick && usage && usage.n > 0 && rows.length ? (
+                <Text style={[TYPE.sub, { color: c.muted, paddingTop: 12 }]}>
+                  이 기기에 둔 영상 {usage.n}개 · {usage.bytes >= 1e9 ? `${(usage.bytes / 1e9).toFixed(1)}GB` : `${Math.round(usage.bytes / 1e6)}MB`}. 앱 안 보관이라 백업이 아니에요. 앱을 지우면 함께 사라져요.
+                </Text>
+              ) : null}
+            </>
           }
         />
       </View>
@@ -759,13 +857,14 @@ const pickedLabel = (v: MyVideoItem | null) =>
   v ? [videoDateText(v.date), v.note ? (v.note.length > 18 ? `${v.note.slice(0, 18)}…` : v.note) : videoCaption(v)].join(' · ') : '고른 영상';
 
 /** 묶음 머리 — 날짜(굵게) + 요일, 달 묶음은 'YYYY년 M월'. 오른쪽에 그 묶음의 칸 수 */
-function GroupHead({ height, date, month, count, today }: { height: number; date: string | null; month: boolean; count: number; today: string }) {
+function GroupHead({ height, date, month, count, today, kind = null }: { height: number; date: string | null; month: boolean; count: number; today: string; kind?: string | null }) {
   const c = usePalette();
   const text = date == null ? '촬영 날짜 모름' : month ? monthText(date) : videoDateText(date, today);
   return (
     <View style={{ height, flexDirection: 'row', alignItems: 'flex-end', paddingBottom: 10, paddingHorizontal: 2, gap: 8 }}>
       <Text accessibilityRole="header" numberOfLines={1} maxFontSizeMultiplier={MAX_FONT} style={[styles.groupHead, { flex: 1, color: c.ink }]}>
         {text}
+        {kind ? <Text style={[TYPE.sub, { color: c.muted }]}>{`  ${kind}`}</Text> : null}
       </Text>
       <Text maxFontSizeMultiplier={MAX_FONT} style={[TYPE.sub, { color: c.muted }]}>
         {count}개
@@ -856,6 +955,9 @@ function EmptyState({
 }
 
 const styles = StyleSheet.create({
+  paneText: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  paneAdd: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  dates: { minHeight: 48, borderRadius: RADIUS.control, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10 },
   startActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   startAction: { flexGrow: 1, flexBasis: 140, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, borderRadius: 14, paddingHorizontal: 14 },
   bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 4, minHeight: 56 },

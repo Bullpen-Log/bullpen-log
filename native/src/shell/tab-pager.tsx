@@ -11,6 +11,9 @@ import Animated, { Easing, runOnJS, runOnUI, ReduceMotion, type SharedValue, use
 /** Each mounted page keeps its scroll state. Only the selected page refreshes through useOnTabActive. */
 const ActiveCtx = createContext(true);
 
+/** 한 탭 안에서 판을 나눌 때(투구 네 화면) — 안쪽 판이 보이는지로 좁힌다 */
+export const TabActiveProvider = ActiveCtx.Provider;
+
 /** 이 판이 지금 보이는가 */
 export const useTabActive = () => useContext(ActiveCtx);
 

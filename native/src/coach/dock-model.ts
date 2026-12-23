@@ -14,7 +14,8 @@
  * 움직임은 하나의 진행 값 p(0 = 하단바, 1 = 동그라미)로 그린다 — 접힘과 펼침이 같은 식을 거꾸로 지나 언제 끊겨도 제자리로 돌아간다.
  */
 
-import { ICON_BAR, ICON_BAR_RESERVE, TAB_MOTION, iconBarLayout, iconBarPaintedBottom, systemTabLayout } from '~/shell/tab-bar-motion';
+import { lessonRail } from '~/coach/dock-lesson';
+import { ICON_BAR, ICON_BAR_RESERVE, TAB_MOTION, iconBarLayout, iconBarPaintedBottom, pitchLead, systemTabLayout } from '~/shell/tab-bar-motion';
 
 export type DockPresentation = 'bar' | 'circle' | 'hidden';
 
@@ -200,18 +201,23 @@ function lineOf(win: number, inset: { left: number; right: number }) {
 }
 
 /** 하단바 옆에 동그라미를 둘 수 있나 — 남는 칸이 tabCount 개 모두 44pt 이상(안쪽 여백 4 + 4 를 빼고) */
-export function dockBeside(win: number, inset: { left: number; right: number }, tabCount: number): boolean {
+export function dockBeside(win: number, inset: { left: number; right: number }, tabCount: number, pitching = false): boolean {
   const { line } = lineOf(win, inset);
-  return (line - DOCK_RESERVE - 2 * ICON_BAR.pad) / Math.max(1, tabCount) >= DOCK.minCell;
+  const lead = pitching ? pitchLead(line - DOCK_RESERVE) : 0;
+  return (line - lead - DOCK_RESERVE - 2 * ICON_BAR.pad) / Math.max(1, tabCount) >= DOCK.minCell;
 }
 
 /** 셸 하단바가 오른쪽에 비울 폭(옆에 못 두면 0) */
-export const dockBarReserve = (win: number, inset: { left: number; right: number }, tabCount: number): number =>
-  dockBeside(win, inset, tabCount) ? DOCK_RESERVE : 0;
+export const dockBarReserve = (win: number, inset: { left: number; right: number }, tabCount: number, pitching = false): number =>
+  dockBeside(win, inset, tabCount, pitching) ? DOCK_RESERVE : 0;
 
-export function dockGeometry(win: number, inset: { left: number; right: number; bottom: number }, tabCount = 4): DockGeometry {
-  const { line, left } = lineOf(win, inset);
-  const beside = dockBeside(win, inset, tabCount);
+export function dockGeometry(win: number, inset: { left: number; right: number; bottom: number }, tabCount = 4, pitching = false): DockGeometry {
+  const row = lineOf(win, inset);
+  const beside = dockBeside(win, inset, tabCount, pitching);
+  // The return overlay and its hit testing must start after the exit disc.
+  const lead = pitching ? pitchLead(row.line - (beside ? DOCK_RESERVE : 0)) : 0;
+  const left = row.left + lead;
+  const line = row.line - lead;
   const barWidth = beside ? line - DOCK_RESERVE : line;
   /* One raise: iconBarPaintedBottom is in window coordinates, this layer already sits TAB_MOTION.bottomRaise higher */
   const barBottom = iconBarPaintedBottom(inset.bottom) - TAB_MOTION.bottomRaise;
@@ -234,11 +240,11 @@ export function dockGeometry(win: number, inset: { left: number; right: number; 
  * Bar presentation frames at compact progress k (0 expanded, 1 compact) — the same layout as the visible rail, so the
  * Coach disc, the ghost rail of a fold and the live rail agree in every frame. Disc and rail keep one centerline.
  */
-export function dockBarFrames(g: DockGeometry, k: number, system = false, fold = 0, lift = 0) {
+export function dockBarFrames(g: DockGeometry, k: number, system = false, fold = 0, lift = 0, free = 0) {
   'worklet';
   const l = system
-    ? systemTabLayout(g.line, g.tabs, g.beside, k, fold, lift)
-    : iconBarLayout(g.line, g.tabs, g.beside, k);
+    ? systemTabLayout(g.line, g.tabs, g.beside, k, fold, lift, free)
+    : iconBarLayout(g.line, g.tabs, g.beside, k, free);
   const center = g.barBottom + DOCK.barHeight / 2;
   const railBottom = center - l.railHeight / 2;
   // The disc, S artwork, hit target and sheet anchor share a fixed frame throughout scrolling.
@@ -358,7 +364,7 @@ export function dockPaintedDisc(disc: { left: number; bottom: number; size: numb
  *   펼침은 같은 식을 거꾸로 — 유리가 왼쪽으로 펴지고, 고른 칸이 먼저 돌아온 뒤 나머지 칸이 벌어지며 돌아온다.
  * 모인 뒤 · 펴기 시작할 때 S 동그라미가 한 번 받아 주는 흔들림은 DOCK_SETTLE(따로 도는 값 squash) — 이 식은 손대지 않는다.
  */
-export function dockFrame(p: number, g: DockGeometry, k = 0, system = false) {
+export function dockFrame(p: number, g: DockGeometry, k = 0, system = false, free = 0) {
   'worklet';
   const shape = seg(p, 0.3, 1);
   const lead = seg(p, 0.05, 0.65);
@@ -367,7 +373,7 @@ export function dockFrame(p: number, g: DockGeometry, k = 0, system = false) {
   const leadT = 1 - (1 - lead) * (1 - lead);
   const trailT = trail * trail * (1.35 - 0.35 * trail);
   /* All frames are painted: the bar end is the live rail at compact progress k, the circle end is the 56 pt disc */
-  const bar = dockBarFrames(g, k, system);
+  const bar = dockBarFrames(g, k, system, 0, 0, free);
   const circle = dockPaintedDisc({ left: g.circleLeft, bottom: g.circleBottom, size: DOCK.button });
   const barRight = bar.rail.left + bar.rail.width;
   const leftEdge = mix(bar.rail.left, circle.left, trailT);
@@ -524,11 +530,11 @@ export type DockPress = { kind: 'coach' } | { kind: 'tab'; index: number } | { k
  * - 하단바가 보이는데 막대 칸 안이면 그 칸(index — 셸이 탭 누름처럼 처리),
  * - 그 밖(옛 자리 · 숨김)은 아무 일도 하지 않는다.
  */
-export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0, system = false, fold = 0, lift = 0): DockPress {
+export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresentation, g: DockGeometry, winH: number, tabCount: number, slop = 8, k = 0, system = false, fold = 0, lift = 0, travel = 0): DockPress {
   if (shown === 'hidden') return { kind: 'none' };
   /* 하단바 칸이 먼저 — S 가 하단바 바로 옆(8pt)이라, 그 사이에서 S 의 여유(slop)가 막대 끝 칸을 먹지 않게 */
   if (shown === 'bar' && tabCount > 0 && (!system || fold < 1)) {
-    const bar = dockBarFrames({ ...g, tabs: tabCount }, k, system, fold, lift);
+    const bar = dockBarFrames({ ...g, tabs: tabCount }, k, system, fold, lift, lessonRail(travel));
     const barTop = winH - bar.rail.bottom - bar.rail.height;
     if (pt.y >= barTop && pt.y <= barTop + bar.rail.height && pt.x >= bar.rail.left && pt.x <= bar.rail.left + bar.rail.width) {
       /* tab-bar.tsx 와 같은 칸 나눔 — 안쪽 여백(pad)을 뺀 폭을 칸 수로 */
@@ -537,6 +543,8 @@ export function dockPressTarget(pt: { x: number; y: number }, shown: DockPresent
       return { kind: 'tab', index };
     }
   }
+  /* 레슨에 가 있거나 오가는 중(travel, 레슨 진행 값)이면 누를 코치가 없다 — 보이는 하단바 칸만 */
+  if (travel > 0) return { kind: 'none' };
   const d = dockHitFrame(shown === 'circle' ? 1 : 0, g, k);
   const top = winH - d.bottom - d.size;
   // Match the Coach pressable on the rail side, even at the fully folded endpoint.

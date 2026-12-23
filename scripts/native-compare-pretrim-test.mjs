@@ -26,7 +26,7 @@ function picker() {
     '~/compare/sources': { todayVsPast: () => null },
     '~/compare/ui/compare-picker': { ComparePicker: 'ComparePicker' },
     '~/compare/ui/workbench': {},
-    '~/shell/toast': { toast() {} }, '~/videos/filters': { startPickUi() {} },
+    '~/shell/toast': { toast() {} }, '~/videos/filters': { startPickUi() {} }, '~/videos/pick-scope': { pickableVideos: items => items, pickStart: () => 'main' },
     '~/videos/store': { useMyVideos: () => ({ items: [] }) }, '~/videos/text': { todayKey: () => '2026-11-30' },
     '~/compare/store': {
       useCompareStore: () => ({ references: config.references ?? [] }), compareStorage: () => currentStorage, filesPickSupported: () => true,

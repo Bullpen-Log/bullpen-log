@@ -64,6 +64,7 @@ import * as orgRecord from '@/app/actions/org-record';
 import * as orgReport from '@/app/actions/org-report';
 import * as patchNote from '@/app/actions/patch-note';
 import * as pitchLab from '@/app/actions/pitch-lab';
+import * as pitchLesson from '@/app/actions/pitch-lesson';
 import * as pitchSetup from '@/app/actions/pitch-setup';
 import * as myVideos from '@/app/actions/my-videos';
 import * as planEdit from '@/app/actions/plan-edit';
@@ -139,6 +140,8 @@ export const RPC_MODULES: Record<string, Record<string, unknown>> = {
   'org-report': orgReport,
   'patch-note': patchNote,
   'pitch-lab': pitchLab,
+  /* 투구 탭의 레슨 — 직접 고르기 자료 · 레슨 전용 질문(2026-12-23) */
+  'pitch-lesson': pitchLesson,
   'mechanics-review': mechanicsReview,
   'pitch-setup': pitchSetup,
   /* 타격 1단계(2026-10-20) — 새 앱이 웹 화면 대신 부를 때를 위해 같이 연다 */

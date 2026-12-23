@@ -43,6 +43,12 @@ export function PitchDayPanel({ date, logs, full = false }: { date: string; logs
           <Icon name="plus" size={16} color={c.skyStrong} />
           <Text style={{ color: c.skyStrong, fontSize: 15, fontWeight: '600' }}>이 날 투구 남기기</Text>
         </Press>
+        {measured && measured.clips > 0 ? (
+          <Press accessibilityRole="button" onPress={open} style={styles.addLink}>
+            <Icon name="video" size={16} color={c.skyStrong} />
+            <Text style={{ color: c.skyStrong, fontSize: 15, fontWeight: '600' }}>{`구속 측정 영상 ${measured.clips}개 보기`}</Text>
+          </Press>
+        ) : null}
       </Animated.View>
     );
 

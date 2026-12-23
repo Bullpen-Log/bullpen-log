@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { THROWING_CONFIRM_TEXT, type ThrowingProgram } from '@/lib/mechanics/throwing-catalog';
-import { withJosa } from '@/lib/korean';
+import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { ThrowingProgram } from '@/lib/mechanics/throwing-catalog';
 import { addDays } from '@/lib/mechanics/throwing';
 import { VELO_CODES, VELO_DAYS, VELO_ROLE_CHECK_DAY, VELO_WEEKDAYS, veloCalendar, type VeloRole } from '@/lib/mechanics/throwing-calendar';
 import { VELO_STOP_LABEL, type VeloCalendarRow, type VeloCalendarStatus, type VeloDayView } from '@/lib/mechanics/throwing-velo';
@@ -9,17 +9,21 @@ import { VELO_BLOCK_TITLE, veloDayPlan, type VeloDayPlan, type VeloDrill, type V
 import type { VeloMediaView } from '@/lib/mechanics/velocity-media';
 import { strengthDates, type VeloSeason } from '@/lib/mechanics/velocity-strength';
 import { rpc } from '~/lib/rpc';
-import type { Palette } from '~/lib/ui';
+import { SPACE, type Palette } from '~/lib/ui';
+import { DOCK, dockGeometry, dockPaintedDisc, readableLeft } from '~/coach/dock-model';
 import { ActionButton } from '~/shell/action-button';
 import { showAppAlert } from '~/shell/app-dialog';
 import { Press } from '~/shell/press';
 import { SectionHead, s } from '~/training/screen';
+import { surveyKey } from '~/training/velocity-survey-model';
+import { VeloSurvey, type SurveySync } from './velocity-survey';
 import { HybridBox, ItemFacts, VeloRoutineDay, chooseEffort, mediaKeysOf, type VeloReasons, type VeloScreenView } from './velocity-routine';
 import { Badge, Check, Chip, ErrorLine, Field, Reason, dayLabel, newId, u, type VeloWrite } from './velocity-ui';
 
 /**
  * 비시즌 구속 훈련 16주 일정(VELO-16W-01) — 투구 탭 → 프로그램 → 비시즌 구속 훈련의 실행 화면.
- *   시작 전: 역할 · 시작 월요일 · 개인 드릴 2개(①②) · 롤인 색 순서 · 하이브리드 B 강도(선택) · 시작 전 확인 · 첫 주 미리보기와 준비물
+ *   시작 전: 프로그램 코치 대화(./velocity-survey) — 안내 · 역할 · 시작 월요일 · 개인 드릴 ①② · 롤인 색 순서 · 하이브리드 B 강도(미정 가능) ·
+ *            시작 전 확인 다섯을 하나씩 → 요약 · 첫 주 미리보기와 준비물 → '16주 일정 시작'
  *   진행 중: 오늘 카드('달력 n/112일' · '오늘 x/y단계') · 강도 미기록 정리 · 15주 재확인 · 적응 기간 재승인 · 오늘 훈련 · 16주 달력(날마다 미리보기) ·
  *            웨이트 · 스프린트 등록(선택, 코치 확인) · 프로그램 마치기
  * 날짜 · 순서 · 자격은 서버가 정한다(mechanics.loadVelocityPlan · velocityStep). 쓰기는 요청 id(rid)와 화면이 본 판(rev)을 함께 보낸다.
@@ -43,7 +47,6 @@ export type VeloLoaded = { ok: true; velo: VeloScreenView | null; start: VeloSta
 export type VeloOther = { runId: string; name: string; startedOn: string; lastOn: string | null };
 type PreviewResult = { ok: true; plan: VeloDayPlan; media: Record<string, VeloMediaView> } | { error: string };
 
-const ROLL_IN_KEYS: readonly VeloRollIn[] = ['green-blue', 'blue-red'];
 const CIRCLED = ['①', '②'];
 const otherDates = (o: VeloOther) => `${dayLabel(o.startedOn)} 시작 · ${o.lastOn ? `마지막 기록 ${dayLabel(o.lastOn)}` : '완료 기록 없음'}`;
 
@@ -54,6 +57,8 @@ export function VelocityPlan({
   fresh,
   write,
   toTop,
+  onClose,
+  sync,
   c,
 }: {
   program: ThrowingProgram;
@@ -63,18 +68,24 @@ export function VelocityPlan({
   fresh: boolean;
   write: VeloWrite;
   toTop: () => void;
+  onClose: () => void;
+  sync?: SurveySync;
   c: Palette;
 }) {
   const reasons: VeloReasons = { skip: loaded.start.skipReasons, stop: loaded.start.stopReasons };
   return loaded.velo ? (
     <Run velo={loaded.velo} start={loaded.start} reasons={reasons} fresh={fresh} write={write} toTop={toTop} c={c} />
   ) : (
-    <Signup program={program} start={loaded.start} other={other} fresh={fresh} write={write} toTop={toTop} c={c} />
+    <Signup program={program} start={loaded.start} other={other} fresh={fresh} write={write} toTop={toTop} onClose={onClose} sync={sync} c={c} />
   );
 }
 
 /* ------------------------------- 시작 전 ------------------------------- */
 
+/**
+ * 첫 등록(VELO-CHAT-01) — 프로그램 코치가 한 번에 한 질문씩 묻는 대화(./velocity-survey). 모두 답한 뒤에만 첫 주 미리보기와 '16주 일정 시작'이 나온다.
+ * 시작 조건(오늘 · 제안 월요일)이 바뀌면 key 가 바뀌어 새 대화로 시작한다 — 낡은 답을 들고 시작하지 않는다.
+ */
 export function Signup({
   program: p,
   start,
@@ -82,6 +93,8 @@ export function Signup({
   fresh,
   write,
   toTop,
+  onClose,
+  sync,
   c,
 }: {
   program: ThrowingProgram;
@@ -90,149 +103,138 @@ export function Signup({
   fresh: boolean;
   write: VeloWrite;
   toTop: () => void;
+  onClose: () => void;
+  sync?: SurveySync;
   c: Palette;
 }) {
-  const [role, setRole] = useState<VeloRole | null>(null);
-  const [startOn, setStartOn] = useState<string | null>(null);
-  const [drills, setDrills] = useState<VeloDrill[]>([]);
-  const [rollIn, setRollIn] = useState<VeloRollIn | null>(null);
-  const [hybridB, setHybridB] = useState<VeloHybridB | null>(null);
-  const [gateOk, setGateOk] = useState<string[]>([]);
-  const [confirms, setConfirms] = useState<string[]>([]);
-  const [preview, setPreview] = useState<number | null>(null);
-  /* 같은 시작을 다시 보낼 때 같은 id — 성공한 뒤 지운다 */
-  const pendingRun = useRef<string | null>(null);
+  return (
+    <VeloSurvey
+      key={JSON.stringify([surveyKey(start), start.gate, other?.runId])}
+      saving={!!write.busy}
+      program={p}
+      start={start}
+      onClose={onClose}
+      sync={sync}
+      c={c}
+      top={
+        <>
+          {other ? <Reason text={`진행 중인 프로그램 · ${other.name}\n${otherDates(other)}\n시작하면 지금 프로그램을 종료하고 16주 일정으로 바꿉니다.`} tone="link" c={c} /> : null}
+          {start.gate ? <Reason text={start.gate} tone="danger" c={c} /> : null}
+        </>
+      }
+      final={(draft, conf, previous) => <SignupFinal previous={previous} program={p} start={start} other={other} fresh={fresh} write={write} toTop={toTop} draft={draft} conf={conf} c={c} />}
+    />
+  );
+}
 
-  const needRollIn = drills.includes('roll-in');
-  const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((x) => x !== key) : [...list, key]);
-  const missing = [
-    !role ? '역할' : null,
-    !startOn ? '시작 월요일' : null,
-    drills.length !== 2 ? '개인 드릴 2개' : null,
-    needRollIn && !rollIn ? '롤인 공 색 순서' : null,
-    p.gate.confirm.some((k) => !gateOk.includes(k)) || start.confirms.some((k) => !confirms.includes(k.key)) ? '시작 전 확인' : null,
-  ].filter((x): x is string => !!x);
-  const ready = !missing.length && !start.gate;
-  const draft = role && startOn && drills.length === 2 ? { role, startOn, drills: [drills[0], drills[1]] as [VeloDrill, VeloDrill], rollIn: needRollIn ? rollIn : null, hybridB } : null;
+type SignupDraft = { role: VeloRole; startOn: string; drills: [VeloDrill, VeloDrill]; rollIn: VeloRollIn | null; hybridB: VeloHybridB | null };
+
+/** 모두 답한 뒤 — 첫 주 미리보기(펼침) · 준비물 · 바꾸기 알림 · 시작. 시작 전에는 아무것도 쓰지 않는다 */
+function SignupFinal({
+  previous,
+  program: p,
+  start,
+  other,
+  fresh,
+  write,
+  toTop,
+  draft,
+  conf,
+  c,
+}: {
+  program: ThrowingProgram;
+  start: VeloStartInfo;
+  other: VeloOther | null;
+  fresh: boolean;
+  write: VeloWrite;
+  toTop: () => void;
+  previous: ReactNode;
+  draft: SignupDraft;
+  conf: { confirmations: string[]; confirms: string[] };
+  c: Palette;
+}) {
+  const [weekOpen, setWeekOpen] = useState(false);
+  const [preview, setPreview] = useState<number | null>(null);
+  /* 같은 값으로 다시 보낼 때만 같은 id(응답을 잃은 재시도) — 값이 바뀌면 새 id, 성공한 뒤 지운다 */
+  const pendingRun = useRef<{ key: string; id: string } | null>(null);
+  /* 빠른 두 번 누름에 확인 창이 둘 뜨지 않게 — 보내는 동안은 write 가 막는다 */
+  const lastTap = useRef(0);
+  const body = { schedule: start.schedule, expectedRunId: other?.runId ?? null, confirmations: conf.confirmations, confirms: conf.confirms, ...draft };
   /* 첫 주 순서와 준비물 — 서버와 같은 순수 함수로 그 자리에서 셈한다(시작하면 서버가 다시 만든다) */
-  const week = draft ? Array.from({ length: 7 }, (_, k) => veloDayPlan({ ...draft, strength: null, hand: null }, k + 1)) : null;
-  const firstWeek = role && startOn ? veloCalendar(role, startOn).slice(0, 7) : null;
-  const equipment = week ? [...new Set(week.flatMap((d) => d.equipment))] : [];
+  const week = Array.from({ length: 7 }, (_, k) => veloDayPlan({ ...draft, strength: null, hand: null }, k + 1));
+  const firstWeek = veloCalendar(draft.role, draft.startOn).slice(0, 7);
+  const equipment = [...new Set([
+    ...week.flatMap((d) => d.equipment),
+    '벽 또는 그물 과녁',
+    ...(draft.drills.includes('drop-step') ? ['마운드'] : []),
+    ...(draft.drills.includes('janitor') ? ['투수판'] : []),
+  ])];
 
   async function begin() {
-    if (!draft) return;
-    const runId = (pendingRun.current ??= newId());
-    const r = await write.run('start', 'mechanics.startVelocityPlan', {
-      runId,
-      schedule: start.schedule,
-      expectedRunId: other?.runId ?? null,
-      confirmations: gateOk,
-      confirms,
-      ...draft,
-    });
+    const key = JSON.stringify(body);
+    if (pendingRun.current?.key !== key) pendingRun.current = { key, id: newId() };
+    const r = await write.run('start', 'mechanics.startVelocityPlan', { runId: pendingRun.current.id, ...body });
     if (r && 'ok' in r) {
       pendingRun.current = null;
       toTop();
     }
   }
   function onStart() {
+    if (!fresh || start.gate || write.busy) return;
+    /* 보내기는 write 가 한 번에 하나만 — 바로 시작하는 길은 그것으로 충분하다 */
     if (!other) return void begin();
+    /* 확인 창이 떠 있는 동안 두 번째 창을 열지 않는다(단추를 누르지 않고 닫히는 경우를 위해 잠시 뒤 풀린다) */
+    if (Date.now() - lastTap.current < 1500) return;
+    lastTap.current = Date.now();
+    const done = () => void (lastTap.current = 0);
     showAppAlert('프로그램 바꾸기', `진행 중인 ${other.name} 프로그램을 종료하고 16주 일정을 시작합니다.\n${otherDates(other)}\n완료 기록은 유지됩니다.\n바꿀까요?`, [
-      { text: '취소', style: 'cancel' },
-      { text: '바꾸기', style: 'destructive', onPress: () => void begin() },
+      { text: '취소', style: 'cancel', onPress: done },
+      {
+        text: '바꾸기',
+        style: 'destructive',
+        onPress: () => {
+          done();
+          void begin();
+        },
+      },
     ]);
   }
 
   return (
-    <View style={{ gap: 18 }}>
-      <View style={{ gap: 4 }}>
-        <SectionHead title="16주 일정 시작" desc="월요일부터 112일 동안 날마다 정해진 투구 순서를 따릅니다." c={c} />
-      </View>
-      {other ? <Reason text={`진행 중인 프로그램 · ${other.name}\n${otherDates(other)}\n시작하면 지금 프로그램을 종료하고 16주 일정으로 바꿉니다.`} tone="link" c={c} /> : null}
-      <ErrorLine text={write.error} c={c} />
-
-      <Pick title="역할 · 필수" c={c}>
-        {start.roles.map((r) => (
-          <Chip key={r.key} label={r.label} on={role === r.key} onPress={() => setRole(r.key as VeloRole)} c={c} />
-        ))}
-      </Pick>
-      <Pick title="시작 월요일 · 필수" desc="오늘 이후 월요일만 고를 수 있습니다." c={c}>
-        {start.starts.map((d) => (
-          <Chip key={d} label={dayLabel(d)} a11y={`시작 ${dayLabel(d)}`} on={startOn === d} onPress={() => setStartOn(d)} c={c} />
-        ))}
-      </Pick>
-      <Pick title="개인 드릴 2개 · 필수" desc="코치와 정한 서로 다른 드릴 두 개를 순서대로 고릅니다(원문 11쪽)." c={c}>
-        {start.drills.map((d) => {
-          const at = drills.indexOf(d.key as VeloDrill);
-          return (
-            <Chip
-              key={d.key}
-              label={at >= 0 ? `${CIRCLED[at]} ${d.label}` : d.label}
-              on={at >= 0}
-              disabled={at < 0 && drills.length >= 2}
-              onPress={() => setDrills((cur) => (at >= 0 ? cur.filter((x) => x !== d.key) : cur.length < 2 ? [...cur, d.key as VeloDrill] : cur))}
-              c={c}
-            />
-          );
-        })}
-      </Pick>
-      {needRollIn ? (
-        <Pick title="롤인 공 색 순서 · 필수" c={c}>
-          {(start.drills.find((d) => d.key === 'roll-in')?.colors ?? []).map((colors, i) => (
-            <Chip key={ROLL_IN_KEYS[i]} label={colors.join(' → ')} on={rollIn === ROLL_IN_KEYS[i]} onPress={() => setRollIn(ROLL_IN_KEYS[i])} c={c} />
-          ))}
-        </Pick>
-      ) : null}
-      <Pick title="하이브리드 B 강도 · 선택" desc="원문 13쪽(70~80%)과 15쪽(60~70%)이 달라 자동으로 고르지 않습니다. 코치가 정한 경우만 고릅니다." c={c}>
-        <Chip label="정하지 않음(미확정)" on={hybridB == null} onPress={() => setHybridB(null)} c={c} />
-        {start.hybridB.map((h) => (
-          <Chip key={h.key} label={h.label} on={hybridB === h.key} onPress={() => setHybridB(h.key)} c={c} />
-        ))}
-      </Pick>
-
-      <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-        <Text style={[s.smallBold, { color: c.muted }]}>시작 전 직접 확인</Text>
-        {p.gate.confirm.map((k) => (
-          <Check key={k} label={THROWING_CONFIRM_TEXT[k]} on={gateOk.includes(k)} onPress={() => setGateOk((cur) => toggle(cur, k))} c={c} />
-        ))}
-        {start.confirms.map((k) => (
-          <Check key={k.key} label={k.text} on={confirms.includes(k.key)} onPress={() => setConfirms((cur) => toggle(cur, k.key))} c={c} />
-        ))}
-      </View>
-
-      {firstWeek ? (
-        <View style={{ gap: 10 }}>
-          <SectionHead title="첫 주 미리보기" desc={draft ? '날을 누르면 그날 순서를 봅니다.' : '개인 드릴 2개를 고르면 그날 순서를 볼 수 있습니다.'} c={c} />
+    <View style={{ gap: 14 }}>
+      <View style={{ gap: 10 }}>
+        <Press accessibilityRole="button" accessibilityState={{ expanded: weekOpen }} accessibilityHint="첫 주 준비물과 날짜별 훈련을 확인합니다" onPress={() => setWeekOpen((v) => !v)} style={[u.row, { minHeight: 44 }]}>
+          <Text style={[s.bodyBold, { color: c.ink, flex: 1 }]}>첫 주 미리보기</Text>
+          <Text style={[s.small, { color: c.link, fontWeight: '600' }]}>{weekOpen ? '접기' : '펴기'}</Text>
+        </Press>
+        {weekOpen ? (
           <View style={[u.list, { backgroundColor: c.card, boxShadow: c.float }]}>
             {firstWeek.map((d, i) => (
               <View key={d.n} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
-                <Press
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded: preview === d.n, disabled: !draft }}
-                  disabled={!draft}
-                  onPress={() => setPreview((cur) => (cur === d.n ? null : d.n))}
-                  style={u.row}
-                >
+                <Press accessibilityRole="button" accessibilityState={{ expanded: preview === d.n }} onPress={() => setPreview((cur) => (cur === d.n ? null : d.n))} style={u.row}>
                   <Text style={[s.small, { color: c.muted, width: 92 }]}>{dayLabel(d.date)}</Text>
                   <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.ink, flex: 1 }]}>
                     {VELO_CODES[d.code].title}
                   </Text>
                 </Press>
-                {preview === d.n && draft ? <DayPreview body={{ n: d.n, draft: true, ...draft }} c={c} /> : null}
+                {preview === d.n ? <DayPreview body={{ n: d.n, draft: true, ...draft }} c={c} /> : null}
               </View>
             ))}
           </View>
-          {equipment.length ? <Text lineBreakStrategyIOS="hangul-word" style={[s.small, { color: c.muted, paddingHorizontal: 4 }]}>{`첫 주 준비물 · ${equipment.join(', ')}`}</Text> : null}
-        </View>
-      ) : null}
-
+        ) : null}
+        {weekOpen && equipment.length ? (
+          <Text lineBreakStrategyIOS="hangul-word" style={[s.small, { color: c.muted, paddingHorizontal: 4 }]}>
+            {`첫 주 준비물 · ${equipment.join(', ')}`}
+          </Text>
+        ) : null}
+      </View>
+      {other ? <Reason text={`시작하면 ${other.name} 진행을 종료합니다. 완료 기록은 유지됩니다.`} tone="link" c={c} /> : null}
       {start.gate ? <Reason text={start.gate} tone="danger" c={c} /> : null}
-      <ActionButton label="16주 일정 시작" a11yLabel={`${p.name} 16주 일정 시작`} onPress={onStart} disabled={!fresh || !ready || !!write.busy} busy={write.busy === 'start'} />
-      {missing.length ? (
-        <Text lineBreakStrategyIOS="hangul-word" style={[s.small, { color: c.muted, paddingHorizontal: 4 }]}>
-          {`${withJosa(missing.join(' · '), '을/를')} 고르면 시작할 수 있습니다.`}
-        </Text>
-      ) : null}
+      <ErrorLine text={write.error} c={c} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {previous}
+        <View style={{ flex: 1 }}><ActionButton label="16주 일정 시작" a11yLabel={`${p.name} 16주 일정 시작`} onPress={onStart} disabled={!fresh || !!start.gate || !!write.busy} busy={write.busy === 'start'} /></View>
+      </View>
     </View>
   );
 }
@@ -593,6 +595,15 @@ const recordLine = (r: NonNullable<VeloCalendarRow['record']>, throws: number | 
 
 /** 16주 달력 — 이번 주를 펴 두고, 날을 누르면 그날 순서를 미리 본다. 끝난 날은 실제 기록도 함께 */
 function Calendar({ velo, c }: { velo: VeloScreenView; c: Palette }) {
+  // 어느 행이든 스크롤 중 고정 코치 버튼 옆을 지난다. 카드 폭은 유지하고 누르는 행만 원 앞에서 끝낸다.
+  const { width, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const dock = dockGeometry(width, insets);
+  const circle = dockPaintedDisc({ left: dock.circleLeft, bottom: dock.circleBottom, size: DOCK.button });
+  const rowLeft = readableLeft(width, SPACE.side + u.list.paddingHorizontal);
+  const maxWidth = Math.floor(circle.left - DOCK.gap - rowLeft);
+  // 날짜와 훈련명, 상태가 한 줄에 들어가기 어려우면 날짜를 훈련명 위로 올린다.
+  const compact = maxWidth < 256 * fontScale;
   const thisWeek = Math.min(16, Math.max(1, Math.ceil(Math.max(velo.n, 1) / 7)));
   const [week, setWeek] = useState<number | null>(thisWeek);
   const [preview, setPreview] = useState<number | null>(null);
@@ -601,7 +612,7 @@ function Calendar({ velo, c }: { velo: VeloScreenView; c: Palette }) {
       <SectionHead title="16주 일정" desc="주를 누르면 날마다의 훈련을 봅니다." c={c} />
       <View style={[u.list, { backgroundColor: c.card, boxShadow: c.float }]}>
         {velo.weeks.map((w, i) => (
-          <View key={w.week} style={i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }}>
+          <View key={w.week} style={[{ maxWidth }, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}>
             <Press accessibilityRole="button" accessibilityState={{ expanded: week === w.week }} onPress={() => setWeek((cur) => (cur === w.week ? null : w.week))} style={u.row}>
               <Text style={[s.bodyBold, { color: w.week === thisWeek ? c.link : c.ink, width: 52 }]}>{`${w.week}주`}</Text>
               <Text style={[s.small, { color: c.muted, flex: 1 }]}>{`완료 ${w.done}/${w.due} · 고강도 ${w.high}일 · 원문 ${w.page}쪽`}</Text>
@@ -611,7 +622,7 @@ function Calendar({ velo, c }: { velo: VeloScreenView; c: Palette }) {
                   .filter((d) => d.week === w.week)
                   .map((d) => (
                     <View key={d.n}>
-                      <DayRow row={d} open={preview === d.n} onPress={() => setPreview((cur) => (cur === d.n ? null : d.n))} c={c} />
+                      <DayRow row={d} compact={compact} open={preview === d.n} onPress={() => setPreview((cur) => (cur === d.n ? null : d.n))} c={c} />
                       {preview === d.n ? (
                         <>
                           {d.record ? <Reason text={recordLine(d.record, d.throws)} c={c} /> : null}
@@ -628,23 +639,31 @@ function Calendar({ velo, c }: { velo: VeloScreenView; c: Palette }) {
   );
 }
 
-function DayRow({ row, open, onPress, c }: { row: VeloCalendarRow; open: boolean; onPress: () => void; c: Palette }) {
+function DayRow({ row, compact, open, onPress, c }: {
+  row: VeloCalendarRow;
+  compact: boolean;
+  open: boolean;
+  onPress: () => void;
+  c: Palette;
+}) {
+  const date = dayLabel(row.date);
   return (
     <Press
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
-      accessibilityLabel={`${dayLabel(row.date)} ${row.n}일차 ${row.title}, ${STATUS_LABEL[row.status]}`}
+      accessibilityLabel={`${date} ${row.n}일차 ${row.title}, ${STATUS_LABEL[row.status]}`}
       onPress={onPress}
       style={[u.row, { paddingLeft: 8 }]}
     >
-      <Text style={[s.small, { color: c.muted, width: 92 }]}>{dayLabel(row.date)}</Text>
+      {!compact ? <Text style={[s.small, { color: c.muted, width: 92 }]}>{date}</Text> : null}
       <View style={{ flex: 1, gap: 2 }}>
+        {compact ? <Text style={[s.small, { color: c.muted }]}>{date}</Text> : null}
         <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.ink }]}>
           {row.title}
         </Text>
         {row.original ? <Text style={[s.tiny, { color: c.muted }]}>{`원래 · ${row.original.title}`}</Text> : null}
       </View>
-      <View style={{ alignItems: 'flex-end', gap: 4 }}>
+      <View style={{ alignItems: 'flex-end', gap: 4, maxWidth: '42%' }}>
         <Badge label={STATUS_LABEL[row.status]} tone={STATUS_TONE[row.status] ?? 'muted'} c={c} />
         {row.strength ? <Badge label="웨이트" c={c} /> : null}
         {row.throws ? <Text style={[s.tiny, { color: c.muted }]}>{`${row.throws}구`}</Text> : null}

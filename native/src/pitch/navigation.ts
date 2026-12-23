@@ -25,16 +25,32 @@ export function stalePitchView(destination: string | null, loc: WebLoc) {
 
 const panes = {
   home: { href: '/videos', label: '투구 홈', icon: 'baseball' },
-  guide: { href: 'pitch:guide', label: '가이드', icon: 'book' },
-  fix: { href: 'pitch:fix', label: '교정', icon: 'pitcher' },
-  videos: { href: PITCH_VIDEO, label: '투구 영상', icon: 'video' },
+  drills: { href: 'pitch:drills', label: '드릴 영상', icon: 'book' },
+  lesson: { href: 'pitch:lesson', label: '레슨', icon: 'pitcher' },
+  videos: { href: PITCH_VIDEO, label: '내 영상', icon: 'video' },
 };
+/** 드릴 목록 화면의 주소 — 드릴 영상 · 레슨은 이 화면과 같은 열람 권한을 쓴다 */
+export const DRILL_LIBRARY = '/library/mechanics';
 export type PitchPane = Exclude<keyof typeof panes, 'videos'>;
 export const pitchHref = (pane: PitchPane) => panes[pane].href;
 
-export function pitchTabs(videoAllowed: boolean): ShellTab[] {
-  return [panes.home, panes.guide, panes.fix, videoAllowed ? panes.videos :
-    { ...panes.videos, locked: true, lockReason: 'beta' }];
+export function pitchTabs(videoAllowed: boolean, drillAllowed = true): ShellTab[] {
+  const lock = (tab: ShellTab, open: boolean): ShellTab => (open ? tab : { ...tab, locked: true, lockReason: 'beta' });
+  return [panes.home, lock(panes.drills, drillAllowed), lock(panes.lesson, drillAllowed), lock(panes.videos, videoAllowed)];
+}
+
+/** 투구 하단바인가 — 왼쪽에 나가기 단추가 따로 서서 하단바가 그만큼 좁다(shell/pitch-rail.tsx · coach/dock-model.ts) */
+export const isPitchRow = (tabs: readonly { href: string }[]) => tabs.some((t) => t.href === panes.lesson.href);
+
+/** 투구 안의 뒤로 — 열린 상세 · 고른 고민(inner) → 투구 홈 → 싱커 홈 */
+export function pitchBackStep({ pane, videos, inner }: { pane: PitchPane; videos: boolean; inner: number }): 'inner' | 'home' | 'exit' {
+  if (inner > 0) return 'inner';
+  return videos || pane !== 'home' ? 'home' : 'exit';
+}
+
+/** 먼저 닫을 것 — 겹(level)이 깊은 것, 같으면 나중에 올라온 것. 올라온 차례만 보면 다른 칸에 다녀올 때 상세보다 고른 고민이 먼저 닫혔다 */
+export function innerTop<T extends { level: number }>(list: readonly T[]): T | null {
+  return list.reduce<T | null>((top, x) => (top && top.level > x.level ? top : x), null);
 }
 
 export function pitchPane(href: string) {

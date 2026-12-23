@@ -410,6 +410,8 @@ console.log(
       '운동 중 화면이 받은 메모로 바로 고친다(onSaved) — 다시 그리면 진행 중인 판이 흔들린다',
     'app/actions/org-report.ts':
       '보호자 코드 확인은 redirect 로 같은 주소를 다시 연다 — 쿠키가 바뀌어 새로 그려진다',
+    'app/actions/pitch-lesson.ts':
+      '앱이 부르는 투구 레슨 질문(RPC) — 남기는 것은 AI 이용량 줄(CoachLog) 하나뿐이고 화면에 보이는 기록은 바꾸지 않는다',
     'app/actions/push.ts':
       '앱이 부르는 알림 기기 등록(RPC) — 웹 화면이 없고, 기기 목록(/sinker/sharing)은 들어갈 때 새로 읽는다',
     'app/actions/login-ticket.ts':

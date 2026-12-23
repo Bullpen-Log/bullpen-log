@@ -12,6 +12,15 @@ export const sinkerBarCompact = makeMutable(0);
 // The single root Coach dock drives folding. UIKit keeps its own glass and glyphs throughout.
 export const sinkerDockProgress = makeMutable(0);
 export const sinkerTabLift = makeMutable(0);
+/** 0 = the Coach S rests beside the rail, 1 = it sits in the Lesson question field (coach/dock-lesson.ts). Time-linear. */
+export const sinkerLessonDock = makeMutable(0);
+/** Points the keyboard pushes the Lesson field up. The field and the S read the same value in the same frame. */
+export const sinkerLessonLift = makeMutable(0);
+/**
+ * The height the travelling S stands on, or null while it sits with the field and reads sinkerLessonLift.
+ * The field captures it before it dismisses the keyboard, then the Coach dock owns it (coach/dock-lesson.ts lessonHeldLift).
+ */
+export const sinkerLessonHeld = makeMutable<number | null>(null);
 
 // Keep the last visible layout while the shell is covered by a detail screen.
 let systemTabs = false;

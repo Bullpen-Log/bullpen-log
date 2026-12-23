@@ -1,5 +1,6 @@
 import { useRoute } from 'expo-router';
 import { useEffect, useId, useSyncExternalStore } from 'react';
+import { sameAnchor, type LessonAnchor } from './dock-lesson';
 import type { DockShellState, DockSlot } from './dock-model';
 
 /**
@@ -12,6 +13,10 @@ export type DockTab = { href: string; label: string; icon: string; locked?: bool
 export type DockShell = DockShellState & {
   /** 코치 하단바에서 뺀 싱커 탭 목록(셸이 그리는 그대로) */
   tabs: DockTab[];
+  /** 투구 레슨이 보인다 — S 가 질문 칸으로 들어간다(dock-lesson.ts) */
+  lesson: boolean;
+  /** 칸에 이름이 붙은 하단바인가 — 접힐 때 대신 그리는 그림도 같은 모양으로 */
+  labels: boolean;
   /** 지금 불이 켜진 탭 href — 펼칠 때 이 칸의 선택이 돌아온다 */
   active: string | null;
   /** 코치 상태를 묻는 계정(바뀌면 안 읽은 수를 새로) */
@@ -29,6 +34,8 @@ const EMPTY: DockShell = {
   inOrg: false,
   onCoachTab: false,
   shellHidden: false,
+  lesson: false,
+  labels: false,
   tabs: [],
   active: null,
   owner: null,
@@ -52,6 +59,8 @@ const same = (a: DockShell, b: DockShell) =>
   a.inOrg === b.inOrg &&
   a.onCoachTab === b.onCoachTab &&
   a.shellHidden === b.shellHidden &&
+  a.lesson === b.lesson &&
+  a.labels === b.labels &&
   a.active === b.active &&
   a.owner === b.owner &&
   a.openCoachTab === b.openCoachTab &&
@@ -77,6 +86,25 @@ export function clearDockShell() {
 
 export const dockShellNow = () => shell;
 export const useDockShell = () => useSyncExternalStore(subscribe, () => shell, () => EMPTY);
+
+/* 레슨 질문 칸 안 S 자리(창 좌표, 자판이 없을 때) — 레슨 화면이 재서 알린다. 레슨을 떠나거나 상세가 덮으면 null(돌아가는 길의 출발점은 버튼 층이 기억한다) */
+let lessonAnchor: LessonAnchor | null = null;
+export function setLessonAnchor(next: LessonAnchor | null) {
+  if (sameAnchor(lessonAnchor, next)) return;
+  lessonAnchor = next;
+  emit();
+}
+/** S 가 지금 들어가 있을 자리 — 레슨이 보이고 질문 칸이 드러나 있을 때만. 버튼 층은 이 값 하나로 S 의 자리 · 누르는 자리 · 자판을 정한다 */
+export const useLessonAnchor = () => useSyncExternalStore(subscribe, () => (shell.lesson ? lessonAnchor : null), () => null);
+
+/* S 가 질문 칸과 하단바 옆 사이를 오가는 중인가 — 그동안 화면을 멈추게 하는 일(드릴 상세의 재생기 붙이기)을 미룬다 */
+let lessonMoving = false;
+export function setLessonMoving(next: boolean) {
+  if (lessonMoving === next) return;
+  lessonMoving = next;
+  emit();
+}
+export const useLessonMoving = () => useSyncExternalStore(subscribe, () => lessonMoving, () => false);
 
 export function setDockHeld(next: boolean) {
   if (held === next) return;

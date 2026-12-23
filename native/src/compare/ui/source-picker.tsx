@@ -27,6 +27,7 @@ export function SourcePicker({
   holdKey,
   onPick,
   onCancel,
+  pitchOnly = false,
 }: {
   doc: ComparisonDocument;
   slot: PickSlot;
@@ -37,6 +38,8 @@ export function SourcePicker({
   holdKey: string;
   onPick: (c: PickChoice, sourceFrom?: NewSource) => void;
   onCancel: () => void;
+  /** 투구 탭에서 연 비교 — 투구 촬영본만 */
+  pitchOnly?: boolean;
 }) {
   const fixedId = slot === 'a' ? doc.active.b : doc.active.a;
   const fixed = sourceOf(doc, fixedId);
@@ -136,6 +139,7 @@ export function SourcePicker({
 
   return (
     <ComparePicker
+      pitchOnly={pitchOnly}
       title={relink ? '영상 다시 잇기' : slot === 'a' ? 'A 영상 바꾸기' : doc.active.b ? 'B 영상 바꾸기' : '비교할 영상'}
       head={fixed ? `${slot === 'a' ? 'B' : 'A'} 고정 · ${labelOf(fixed.id)}` : null}
       exclude={fixed?.path ?? null}

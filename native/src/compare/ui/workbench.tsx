@@ -71,6 +71,7 @@ import { Press } from '~/shell/press';
 import { toast } from '~/shell/toast';
 import { navBack, navCompare, navOpenPick, navPickNext, navRestore, navStart, navSwipeOk, relText, type CompareNav } from '~/videos/compare-math';
 import { startPickUi } from '~/videos/filters';
+import { pickStart } from '~/videos/pick-scope';
 import { OverlayAdjust } from '~/compare/ui/overlay-adjust';
 import { Scrubber, playerCall } from '~/videos/player-parts';
 import { useMyVideos } from '~/videos/store';
@@ -133,11 +134,17 @@ export function Workbench({
   start,
   onExit,
   exitIsBack,
+  pitchOnly = false,
+  fromList = false,
 }: {
   initial: ComparisonDocument;
   start: 'pick' | 'compare';
   onExit: () => void;
   exitIsBack: boolean;
+  /** 투구 탭에서 연 비교 — 영상을 바꿔 고를 때도 투구 촬영본만 */
+  pitchOnly?: boolean;
+  /** 투구 탭의 내 영상에서 이어졌다 — 처음 바꿔 고를 때 그 목록의 찾는 조건으로(아니면 빈 조건) */
+  fromList?: boolean;
 }) {
   const c = useComparePalette();
   const openMenu = useChoiceMenu();
@@ -403,7 +410,7 @@ export function Workbench({
     }
     if (!pickOpened) {
       setPickOpened(true);
-      startPickUi();
+      startPickUi(pickStart(pitchOnly, fromList));
     }
     setPickTarget({ slot, relink });
     setNav(navOpenPick(nav));
@@ -936,6 +943,7 @@ export function Workbench({
       <>
         <Stack.Screen options={{ gestureEnabled: swipeOk }} />
         <SourcePicker
+          pitchOnly={pitchOnly}
           doc={doc}
           slot={pickTarget.slot}
           relink={pickTarget.relink}

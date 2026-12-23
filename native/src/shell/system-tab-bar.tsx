@@ -3,7 +3,8 @@ import { StyleSheet, View, useWindowDimensions, type GestureResponderEvent } fro
 import Animated, { useAnimatedStyle, withDelay, withTiming, type SharedValue } from 'react-native-reanimated';
 import { Tabs, type TabsScreenIconIOS } from 'react-native-screens';
 import type { ShellTab } from './tab-bar';
-import { sinkerDockProgress, sinkerTabLift } from './tab-bar-compact';
+import { lessonRail } from '~/coach/dock-lesson';
+import { sinkerDockProgress, sinkerLessonDock, sinkerTabLift } from './tab-bar-compact';
 import { ICON_BAR, systemTabLayout } from './tab-bar-motion';
 import { userTabIndex } from './system-tab-model';
 
@@ -32,8 +33,8 @@ const noRepeatEffect = { repeatedTabSelection: { popToRoot: false, scrollToTop: 
 const transparent = { backgroundColor: 'transparent' };
 
 /** The native controller owns only its tab items. All actual screens remain in the shell's pager. */
-export function SystemTabBar({ tabs, active, line, beside, compact, gap, light, on, choose }: {
-  tabs: ShellTab[]; active: string; line: number; beside: boolean; compact: SharedValue<number>;
+export function SystemTabBar({ lead, tabs, labels = false, active, line, beside, compact, gap, light, on, choose }: {
+  lead: number; tabs: ShellTab[]; labels?: boolean; active: string; line: number; beside: boolean; compact: SharedValue<number>;
   gap: number; light: boolean; on: string; choose: (href: string, retap: boolean) => void;
 }) {
   const last = useRef(0);
@@ -51,14 +52,17 @@ export function SystemTabBar({ tabs, active, line, beside, compact, gap, light, 
     lift.set(next && initial ? withDelay(100, motion) : motion);
   };
   const trackRim = ({ nativeEvent }: GestureResponderEvent, initial = false) => {
-    const g = systemTabLayout(line, count, beside, compact.get());
-    const right = (width - line) / 2 + g.railLeft + g.railWidth;
-    reserveRim(beside && nativeEvent.pageX >= right - g.cell - g.pad, initial);
+    const free = lessonRail(sinkerLessonDock.get());
+    const g = systemTabLayout(line, count, beside, compact.get(), 0, 0, free);
+    const right = (width - line + lead) / 2 + g.railLeft + g.railWidth;
+    /* No Coach disc beside the rail in Lesson: nothing to clear */
+    reserveRim(beside && free < 0.5 && nativeEvent.pageX >= right - g.cell - g.pad, initial);
   };
   const frame = useAnimatedStyle(() => {
     const fold = sinkerDockProgress.value;
-    const g = systemTabLayout(line, count, beside, compact.value, Math.min(0.999, fold), lift.value);
-    const full = systemTabLayout(line, count, beside, 0);
+    const free = lessonRail(sinkerLessonDock.value);
+    const g = systemTabLayout(line, count, beside, compact.value, Math.min(0.999, fold), lift.value, free);
+    const full = systemTabLayout(line, count, beside, 0, 0, 0, free);
     return {
       left: g.railLeft - (full.railWidth - g.railWidth) / 2,
       width: full.railWidth,
@@ -92,7 +96,7 @@ export function SystemTabBar({ tabs, active, line, beside, compact, gap, light, 
             <Tabs.Screen
               key={tab.href}
               screenKey={tab.href}
-              title=""
+              title={labels ? tab.label : ''}
               tabBarItemAccessibilityLabel={tab.label}
               tabBarItemTestID={'sinker-tab-' + tab.icon}
               style={transparent}
