@@ -1,0 +1,25 @@
+// 원문 동작별로 장비와 수행을 확인한 항목만 연결합니다.
+// 영상이 없거나 다른 변형인 경우 연결하지 않습니다.
+export const VELOCITY_REVIEWED_MEDIA: Readonly<Record<string, { id: string; kind: 'exercise' | 'drill' }>> = {
+  '리버스 스로우': { id: '2cc8af7a-e6cf-4cd2-a145-bd9d762f3cd6', kind: 'drill' },
+  '워킹 와인드업': { id: '209c141a-82ca-43f2-b7de-dbbae1392568', kind: 'drill' },
+  '밴드 풀 어파트': { id: '76bc96af-7a76-44da-b245-df106aebbb2d', kind: 'exercise' },
+  '고블렛 스쿼트': { id: 'e09ce651-cdc3-44b7-b881-3c9ec698dc2e', kind: 'exercise' },
+  '인버티드 로우': { id: '92ec03d2-93e6-4d86-ae50-4ae590552a1b', kind: 'exercise' },
+  '중량 푸시업': { id: 'a2f81d6b-fc34-40b8-a82b-47fb9884c757', kind: 'exercise' },
+  '랜드마인 RDL': { id: '2f46e036-af36-4344-8158-c7d92a394abb', kind: 'exercise' },
+  '덤벨 리버스 런지': { id: 'b5e3f111-4689-41fd-b7be-427fda40fdfd', kind: 'exercise' },
+  '파머스 캐리': { id: '05494a2c-ca36-476f-b852-de745fa6148b', kind: 'exercise' },
+  '랜드마인 레터럴 런지': { id: '40e17e02-1dc7-43fc-9e60-382ce31236fd', kind: 'exercise' },
+  '뉴트럴 그립 풀업': { id: '4548baf3-371f-4d77-8859-eceb1b229400', kind: 'exercise' },
+  '하프닐링 덤벨 오버헤드 프레스': { id: 'd4ce2ed4-2092-4f9c-b321-31741963beff', kind: 'exercise' },
+  '높은 박스 스텝업': { id: '3d7e1569-7ff4-4869-8da4-cf61a1566ed4', kind: 'exercise' },
+  '케이블 외회전': { id: '26177baa-e3c1-4fc5-ad21-29b18b2b250c', kind: 'exercise' },
+  '어깨 내회전 등척성 버티기': { id: 'f3f38691-5ac2-459d-bc26-840f721d2727', kind: 'exercise' },
+  '트랩바 데드리프트': { id: '89813fa8-d852-46c3-9f09-1481f19b6a78', kind: 'exercise' },
+  '데드버그': { id: '402d7bab-a25f-40cf-be66-46999ea41b9f', kind: 'exercise' },
+  '하프닐링 랜드마인 프레스': { id: 'ad50e37b-9ff8-4266-9b2a-af03b19c249b', kind: 'exercise' },
+  '덤벨 불가리안 스플릿 스쿼트': { id: '53e8133a-0f66-44f9-b59f-c0751cfcd2ab', kind: 'exercise' },
+  '수트케이스 캐리': { id: '510db540-932d-4f2d-9db8-11a1bf16f6ef', kind: 'exercise' },
+  '브로드 점프': { id: '7130118f-1f0d-46de-a44b-856425d28836', kind: 'exercise' },
+};

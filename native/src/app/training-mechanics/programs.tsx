@@ -2,8 +2,8 @@ import { Image } from 'expo-image';
 import { ProgramGrid, ProgramTile } from '~/pitch/program-tile';
 import * as WebBrowser from 'expo-web-browser';
 import { type Href, useLocalSearchParams } from 'expo-router';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState, type RefObject } from 'react';
+import { ActivityIndicator, StyleSheet, Text, View, type ScrollViewInstance } from 'react-native';
 import { MECHANICS_LEVELS } from '@/lib/mechanics/levels';
 import {
   THROWING_COMMON,
@@ -21,9 +21,13 @@ import {
 import {
   addDays,
   ageGate,
+  finishedRunOf,
+  VELO_LEGACY_BLOCK,
   type ThrowingActiveView,
+  type ThrowingCue,
   type ThrowingNamedEntry,
   type ThrowingPlanView,
+  type ThrowingSessionView,
   type ThrowingStepView,
 } from '@/lib/mechanics/throwing';
 import { RpcError, markWrite, rpc } from '~/lib/rpc';
@@ -34,21 +38,24 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { canOpen, pushOpen, useRelease } from '~/shell/release';
 import { Screen, SectionHead, s, useScreenData } from '~/training/screen';
+import { VELO_PROGRAM_ID } from '@/lib/mechanics/throwing-calendar';
 import { ProgramPreview } from '~/pitch/program-detail';
-import { levelPreviewHref, programPlanHref, programPreviewHref, programRoute, type ProgramRoute } from '~/pitch/program-preview';
+import { levelLessonHref, levelPreviewHref, programPlanHref, programPreviewHref, programRoute, type ProgramRoute } from '~/pitch/program-preview';
+import { Signup as VelocitySignup, VelocityPlan, type VeloLoaded } from '~/pitch/velocity-plan';
+import { useVeloWrite } from '~/pitch/velocity-ui';
 
 /**
  * 투구 프로그램 전체 · 미리보기 · 실행(2026-12-22 R1, R2 실행, R4 미리보기) — 투구 탭 '투구 프로그램' 줄의 '전체'와 카드가 연다.
  *   /training-mechanics/programs                    전체: 진행 중인 프로그램(한 번에 이어 하기) · 수준 넷 · 목적별 프로그램 일곱
  *   /training-mechanics/programs?id=…               미리보기(~/pitch/program-detail — 읽기만). 바닥 단추가 아래 실행 화면을 연다
  *   /training-mechanics/programs?id=…&view=plan     실행: 시작 · 오늘 세션 시작 · 완료 기록 · 일정 · 지난 기록
- *   /training-mechanics/programs?level=…            수준 미리보기 — 바닥 단추는 투구 레슨(/training-mechanics)의 수준 고르기(수준을 바꾸지 않는다).
+ *   /training-mechanics/programs?level=…            수준 미리보기 — 바닥 단추는 투구 레슨(/training-mechanics?level=…)에 고른 수준을 넘긴다(R6, 여기서 쓰지 않는다).
+ *                                                   R6: 세션은 단계 안내로 연다(지금 칸 · n/N · 다음 · 훈련 완료) — 순서는 서버가 지킨다(lib/mechanics/throwing-guide.ts).
  *                                                   서버를 부르지 않는다(실행 자료 없이 그린다). 모르는 id · level 은 전체(~/pitch/program-preview programRoute)
  * 상태와 날짜는 서버가 정한다(mechanics.loadThrowingPlan — lib/mechanics/throwing.ts). 이 화면은 그린 것을 누르게 할 뿐 날짜를 셈하지 않는다
  * (지난 등판일 고르기만 오늘에서 며칠 전을 보낸다 — 서버가 다시 확인한다). 주소가 /training-mechanics 아래라 베타 잠금은 투구 레슨과 같다.
  * 쓰기는 같은 id 를 다시 보내도 한 번만 남는다(응답을 잃은 재시도) — 그래서 시작 · 세션 id 는 누른 칸마다 기억해 두고 성공한 뒤에만 지운다.
  */
-const LESSON = '/training-mechanics';
 const KEY = 'throwing-plan';
 
 type Plan = { ok: true } & ThrowingPlanView;
@@ -84,7 +91,8 @@ export default function ThrowingProgramsScreen() {
         key={route.level.key}
         programKey={route.level.key}
         backLabel={fromAll ? '투구 프로그램' : '투구 레슨'}
-        cta={{ label: '투구 레슨 열기', a11y: `${route.level.name} 수준을 고르는 투구 레슨 열기`, onPress: () => pushOpen(LESSON as Href) }}
+        /* 고른 수준을 넘긴다(R6) — 등록 · 바꾸기는 레슨 화면의 기존 확인 단추로만 */
+        cta={{ label: '레슨 시작', a11y: `${route.level.name} 투구 레슨 시작`, onPress: () => pushOpen(levelLessonHref(route.level.key) as Href) }}
       />
     );
   return <WithPlan route={route} fromAll={fromAll} />;
@@ -104,7 +112,9 @@ function WithPlan({ route, fromAll }: { route: Exclude<ProgramRoute, { kind: 'le
   const c = usePalette();
   const plan = useScreenData<Plan>('mechanics.loadThrowingPlan', '', KEY);
   const data = plan.data as Plan | null;
-  const write = useWrite(plan.load);
+  /* 시작 · 다음 · 완료 뒤에는 지금 할 일(맨 위)로 올린다 — 찾아 내려가지 않게(R6) */
+  const scroll = useRef<ScrollViewInstance>(null);
+  const write = useWrite(plan.load, () => scroll.current?.scrollTo({ y: 0, animated: true }));
   if (route.kind === 'program' && route.view === 'preview') {
     const p = route.program;
     const mine = data?.active?.programId === p.id;
@@ -121,9 +131,11 @@ function WithPlan({ route, fromAll }: { route: Exclude<ProgramRoute, { kind: 'le
     );
   }
   const program = route.kind === 'program' ? route.program : null;
+  /* 비시즌 구속 훈련의 실행 화면만 16주 일정(VELO-16W-01) — 미리보기 · 다른 프로그램은 그대로. 진행 상태는 여기서 읽은 것을 넘긴다 */
+  if (program?.id === VELO_PROGRAM_ID) return <VeloWithPlan program={program} fromAll={fromAll} plan={plan} scroll={scroll} write={write} />;
   const backLabel = program ? (fromAll ? '투구 프로그램' : '프로그램 개요') : '투구 레슨';
   return (
-    <Screen title={program ? program.name : '투구 프로그램'} backLabel={backLabel} state={plan}>
+    <Screen title={program ? program.name : '투구 프로그램'} backLabel={backLabel} state={plan} scrollRef={scroll}>
       {data ? (
         program ? (
           <Detail key={program.id} program={program} plan={data} fresh={plan.fresh} write={write} c={c} />
@@ -135,12 +147,98 @@ function WithPlan({ route, fromAll }: { route: Exclude<ProgramRoute, { kind: 'le
   );
 }
 
+const VELO_KEY = 'velocity-plan';
+/** WithPlan 이 읽은 진행 상태(useScreenData 의 반환 모양) */
+type PlanState = { data: Plan | null; fresh: boolean; failed: string | null; refreshing: boolean; load: () => Promise<unknown>; refresh: () => Promise<unknown> };
+
+/**
+ * 비시즌 구속 훈련 실행(VELO-16W-01) — 진행 상태 둘을 읽는다: 다른 프로그램 · 예전 단계 방식 진행(loadThrowingPlan)과 16주 일정(loadVelocityPlan).
+ * 16주 일정이 진행 중이거나 아무것도 없으면 16주 화면, 이 프로그램을 예전 단계 방식으로 진행 중이면 예전 화면 그대로 + '16주 일정으로 바꾸기'.
+ */
+function VeloWithPlan({
+  program: p,
+  fromAll,
+  plan,
+  scroll,
+  write,
+}: {
+  program: ThrowingProgram;
+  fromAll: boolean;
+  /** WithPlan 이 읽은 진행 상태(loadThrowingPlan) — 이 화면은 16주 일정만 더 읽는다 */
+  plan: PlanState;
+  scroll: RefObject<ScrollViewInstance | null>;
+  /** 예전 단계 방식 화면(Detail)의 쓰기 */
+  write: Write;
+}) {
+  const c = usePalette();
+  const velo = useScreenData<VeloLoaded>('mechanics.loadVelocityPlan', '', VELO_KEY);
+  const toTop = () => scroll.current?.scrollTo({ y: 0, animated: true });
+  const reload = async () => {
+    await Promise.all([plan.load(), velo.load()]);
+  };
+  const vwrite = useVeloWrite(reload);
+  const [switching, setSwitching] = useState(false);
+  const data = plan.data as Plan | null;
+  const loaded = velo.data as VeloLoaded | null;
+  const state = {
+    data: data && loaded ? true : null,
+    failed: plan.failed ?? velo.failed,
+    refreshing: plan.refreshing || velo.refreshing,
+    load: () => void reload(),
+    refresh: () => {
+      void plan.refresh();
+      void velo.refresh();
+    },
+  };
+  const fresh = plan.fresh && velo.fresh;
+  /* 이 프로그램을 예전 단계 방식으로 진행 중(16주 일정이 아님) */
+  const legacy = data && loaded && !loaded.velo && data.active?.programId === p.id ? data.active : null;
+  /* 시작하면 종료할 지금 진행 — 지난 기록은 최근 것부터 온다 */
+  const now = data?.active ?? null;
+  const other = now ? { runId: now.runId, name: now.name, startedOn: now.startedOn, lastOn: data!.history.find((e) => e.runId === now.runId)?.on ?? null } : null;
+  return (
+    <Screen title={p.name} backLabel={fromAll ? '투구 프로그램' : '프로그램 개요'} state={state} scrollRef={scroll}>
+      {data && loaded ? (
+        legacy ? (
+          <View style={{ gap: 20 }}>
+            {switching ? (
+              <View style={{ gap: 12 }}>
+                <ActionButton label="예전 진행 화면으로 돌아가기" tone="secondary" compact onPress={() => setSwitching(false)} />
+                <VelocitySignup program={p} start={loaded.start} other={other} fresh={fresh} write={vwrite} toTop={toTop} c={c} />
+              </View>
+            ) : (
+              <>
+                <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+                  <Text style={[s.bodyBold, { color: c.ink }]}>16주 일정으로 바꿀 수 있습니다</Text>
+                  <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
+                    날마다 정해진 투구 순서 · 세트 기록 · 휴식 타이머로 진행합니다. 바꾸면 지금 진행을 종료하고 완료 기록은 유지됩니다.
+                  </Text>
+                  <ActionButton label="16주 일정 살펴보기" tone="secondary" compact onPress={() => setSwitching(true)} />
+                </View>
+                <Detail key={p.id} program={p} plan={data} fresh={plan.fresh} write={write} c={c} />
+              </>
+            )}
+          </View>
+        ) : (
+          <View style={{ gap: 20 }}>
+            <VelocityPlan program={p} loaded={loaded} other={other} fresh={fresh} write={vwrite} toTop={toTop} c={c} />
+            <ProgramFacts program={p} c={c} />
+          </View>
+        )
+      ) : null}
+    </Screen>
+  );
+}
+
 /* --------------------------------------------- 쓰기 --------------------------------------------- */
 
 type Write = ReturnType<typeof useWrite>;
 
-/** 쓰기 하나씩 — 누르는 동안 다른 단추를 막고, 끝나면 다시 읽는다. 실패는 그 자리 한 줄로(성공한 척하지 않는다) */
-function useWrite(reload: () => Promise<void> | void) {
+/**
+ * 쓰기 하나씩 — 누르는 동안 다른 단추를 막고, 끝나면 다시 읽는다. 실패는 그 자리 한 줄로(성공한 척하지 않는다).
+ * 순서가 바뀐 화면(stale · order)이면 다시 읽어 서버의 지금 칸을 보인다. 성공하면 맨 위(지금 할 일)로 올린다.
+ */
+function useWrite(reload: () => Promise<void> | void, toTop: () => void) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const running = useRef(false);
@@ -153,11 +251,12 @@ function useWrite(reload: () => Promise<void> | void) {
       const r = await rpc<WriteResult>(action, input);
       if ('error' in r) {
         setError(r.error);
-        if (r.code === 'stale') await reload();
+        if (r.code === 'stale' || r.code === 'order' || r.code === 'fold' || r.code === 'gate') await reload();
         return r;
       }
       markWrite();
       await reload();
+      toTop();
       return r;
     } catch (e) {
       setError(e instanceof RpcError && e.code === 'update' ? '앱을 업데이트한 뒤 다시 시도해 주십시오.' : '연결을 확인한 뒤 다시 시도해 주십시오.\n같은 기록은 한 번만 남습니다.');
@@ -255,6 +354,9 @@ function Overview({ plan, c }: { plan: Plan; c: Palette }) {
 
 /** 진행 중 카드 한 줄 — 오늘 할 것 */
 function todayLine(a: ThrowingActiveView) {
+  /* 16주 일정 run 은 예전 앱용 안내(업데이트)를 받는다 — 새 앱은 실행 화면에서 오늘 할 일을 본다 */
+  if (a.blocked === VELO_LEGACY_BLOCK) return a.doneToday ? '16주 일정 · 오늘 기록 완료' : '16주 일정 진행 중';
+  if (a.open?.guide) return `세션 진행 중 · ${a.open.guide.cursor + 1}/${a.open.guide.total} ${a.open.guide.current.title}`;
   if (a.open) return `세션 진행 중 · ${a.open.title}`;
   if (a.doneToday) return `오늘 기록 완료 · ${a.doneToday.title}`;
   if (a.mode === 'daily') return '오늘 상황에 맞는 루틴을 선택합니다.';
@@ -276,6 +378,11 @@ function Badge({ label, tone = 'muted', c }: { label: string; tone?: 'muted' | '
 function Detail({ program: p, plan, fresh, write, c }: { program: ThrowingProgram; plan: Plan; fresh: boolean; write: Write; c: Palette }) {
   const active = plan.active?.programId === p.id ? plan.active : null;
   const mine = plan.history.filter((e) => e.programId === p.id);
+  /* 마친 프로그램은 마침 확인부터(시작 화면처럼 보이지 않게) — 다시 시작은 직접 누른다 */
+  const finished = finishedRunOf(plan, p.id);
+  /* 다시 시작을 누른 그 마침만 넘긴다 — 새로 마치면 그 마침 확인이 다시 보인다 */
+  const [restartFor, setRestartFor] = useState<string | null>(null);
+  const restart = !!finished && restartFor === finished.id;
   return (
     <View style={{ gap: 20 }}>
       <View style={st.titleLine}>
@@ -295,6 +402,8 @@ function Detail({ program: p, plan, fresh, write, c }: { program: ThrowingProgra
 
       {active ? (
         <RunPanel program={p} run={active} plan={plan} fresh={fresh} write={write} c={c} />
+      ) : finished && !restart ? (
+        <FinishedPanel name={p.name} run={finished} onRestart={() => setRestartFor(finished.id)} c={c} />
       ) : (
         <StartPanel program={p} plan={plan} fresh={fresh} write={write} c={c} />
       )}
@@ -302,6 +411,15 @@ function Detail({ program: p, plan, fresh, write, c }: { program: ThrowingProgra
       {/* 기간 · 대상 · 목표 · 장비 · 개요는 미리보기에 있다(R4) — 여기는 시작 · 진행 · 기록 · 확인 · 출처만 */}
       {mine.length ? <History entries={mine} c={c} /> : null}
 
+      <ProgramFacts program={p} c={c} />
+    </View>
+  );
+}
+
+/** 시작 전 확인 · 출처 — 예전 실행 화면과 16주 일정 화면이 같이 쓴다 */
+function ProgramFacts({ program: p, c }: { program: ThrowingProgram; c: Palette }) {
+  return (
+    <View style={{ gap: 20 }}>
       <View style={{ gap: 10 }}>
         <SectionHead title="시작 전 확인" c={c} />
         <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
@@ -516,10 +634,14 @@ function RunPanel({
   async function openStep(stepKey: string) {
     const token = pending.current.get(stepKey) ?? newId();
     pending.current.set(stepKey, token);
-    const r = await write.run(`open:${stepKey}`, 'mechanics.startThrowingSession', { runId: run.runId, stepKey, token });
+    /* R6 — 단계 안내로 연다(서버가 순서를 지킨다) */
+    const r = await write.run(`open:${stepKey}`, 'mechanics.startThrowingSession', { runId: run.runId, stepKey, token, guided: true });
     if (r && 'ok' in r) pending.current.delete(stepKey);
   }
-  const complete = (token: string) => void write.run('complete', 'mechanics.completeThrowingSession', { runId: run.runId, token });
+  /* 다음 칸 — 같은 to 를 다시 보내도 서버가 한 칸만 넘긴다(응답을 잃은 재시도) */
+  const next = (token: string, to: number) => void write.run('next', 'mechanics.advanceThrowingStep', { runId: run.runId, token, to });
+  const complete = (token: string, cursor?: number) =>
+    void write.run('complete', 'mechanics.completeThrowingSession', { runId: run.runId, token, ...(cursor == null ? {} : { cursor }) });
   function finishPhase() {
     const ph = run.phase!;
     const title = ph.isLast ? '프로그램 마치기' : '이 단계 끝내기';
@@ -541,26 +663,10 @@ function RunPanel({
 
   return (
     <View style={{ gap: 16 }}>
-      <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
-        <View style={st.titleLine}>
-          <Badge label="진행 중" tone="link" c={c} />
-          {run.variantLabel ? <Text style={[s.small, { color: c.muted }]}>{`${p.variantLabel} ${run.variantLabel}`}</Text> : null}
-        </View>
-        <Fact label="시작한 날" value={dayLabel(run.startedOn, true)} c={c} />
-        {run.anchor ? <Fact label="지난 등판일" value={dayLabel(run.anchor, true)} c={c} /> : null}
-        {run.expected ? (
-          <Fact
-            label="예상 마치는 때"
-            value={run.expected.from === run.expected.to ? `${dayLabel(run.expected.from)}쯤 · 원문 예시 기간 기준` : `${dayLabel(run.expected.from)}~${dayLabel(run.expected.to)}쯤 · 원문 예시 기간 기준`}
-            c={c}
-          />
-        ) : null}
-        {run.anchor ? <ActionButton label="지난 등판일 바꾸기" tone="secondary" compact onPress={changeAnchor} disabled={off || !!run.open} busy={write.busy === 'anchor'} /> : null}
-      </View>
-
+      {/* 지금 할 일이 맨 위(R6) — 진행 정보 · 일정은 그 밑 */}
       <View style={{ gap: 10 }}>
         <SectionHead title="오늘" desc={dayLabel(plan.today, true)} c={c} />
-        <TodayCard run={run} off={off} write={write} onOpen={openStep} onComplete={complete} c={c} />
+        <TodayCard run={run} off={off} write={write} onOpen={openStep} onNext={next} onComplete={complete} c={c} />
         {run.phase ? (
           <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
             <Text style={[s.smallBold, { color: c.muted }]}>{`${run.phase.index + 1}/${run.phase.total} 단계 · ${run.schedule[run.phase.index].title}`}</Text>
@@ -579,6 +685,23 @@ function RunPanel({
         ) : null}
       </View>
 
+      <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+        <View style={st.titleLine}>
+          <Badge label="진행 중" tone="link" c={c} />
+          {run.variantLabel ? <Text style={[s.small, { color: c.muted }]}>{`${p.variantLabel} ${run.variantLabel}`}</Text> : null}
+        </View>
+        <Fact label="시작한 날" value={dayLabel(run.startedOn, true)} c={c} />
+        {run.anchor ? <Fact label="지난 등판일" value={dayLabel(run.anchor, true)} c={c} /> : null}
+        {run.expected ? (
+          <Fact
+            label="예상 마치는 때"
+            value={run.expected.from === run.expected.to ? `${dayLabel(run.expected.from)}쯤 · 원문 예시 기간 기준` : `${dayLabel(run.expected.from)}~${dayLabel(run.expected.to)}쯤 · 원문 예시 기간 기준`}
+            c={c}
+          />
+        ) : null}
+        {run.anchor ? <ActionButton label="지난 등판일 바꾸기" tone="secondary" compact onPress={changeAnchor} disabled={off || !!run.open} busy={write.busy === 'anchor'} /> : null}
+      </View>
+
       <Schedule run={run} today={plan.today} c={c} />
     </View>
   );
@@ -589,6 +712,7 @@ function TodayCard({
   off,
   write,
   onOpen,
+  onNext,
   onComplete,
   c,
 }: {
@@ -596,11 +720,14 @@ function TodayCard({
   off: boolean;
   write: Write;
   onOpen: (stepKey: string) => void;
-  onComplete: (token: string) => void;
+  onNext: (token: string, to: number) => void;
+  onComplete: (token: string, cursor?: number) => void;
   c: Palette;
 }) {
   const card = [s.card, { backgroundColor: c.card, boxShadow: c.float }];
+  if (run.open?.guide) return <GuideCard open={run.open} note={run.note} off={off} write={write} onNext={onNext} onComplete={onComplete} c={c} />;
   if (run.open) {
+    /* 예전 앱 · 다른 기기에서 안내 없이 연 세션 — 예전처럼 완료만 */
     const o = run.open;
     return (
       <View style={card} accessibilityLabel={`진행 중인 세션 ${o.title}`}>
@@ -626,8 +753,9 @@ function TodayCard({
           {run.doneToday.title}
         </Text>
         <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
-          {run.doneToday.annotation ? '투구 없이 기록만 남겼습니다.\n내일 다시 이어갑니다.' : '내일 다시 이어갑니다.'}
+          {run.doneToday.annotation ? '투구 없이 기록만 남겼습니다.' : '오늘 훈련을 기록했습니다.'}
         </Text>
+        {run.next ? <NextAction next={run.next} c={c} /> : <Text style={[s.body, { color: c.muted }]}>내일 다시 이어갑니다.</Text>}
       </View>
     );
   }
@@ -683,16 +811,140 @@ function TodayCard({
       <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
         {step.body}
       </Text>
-      <Instructions items={step.instructions} c={c} />
+      {step.cues.length ? <CueList cues={step.cues} title="오늘 순서" c={c} /> : <Instructions items={step.instructions} c={c} />}
       {run.blocked ? <Reason text={run.blocked} c={c} lock /> : null}
       {run.note ? <Reason text={run.note} c={c} /> : null}
       <ActionButton
-        label="시작"
-        a11yLabel={`${step.title} 세션 시작`}
+        label="훈련 시작"
+        a11yLabel={`${step.title} 훈련 시작`}
         onPress={() => onOpen(step.stepKey)}
         disabled={off || !!run.blocked}
         busy={write.busy === `open:${step.stepKey}`}
       />
+    </View>
+  );
+}
+
+/**
+ * 단계 안내(R6) — 지금 칸 하나 · 진행 n/N · 다음 칸 미리보기 · 큰 단추 하나(다음 · 마지막 칸은 훈련 완료). 건너뛰는 단추는 없다(서버도 막는다).
+ * 접는 날이 되면 던지는 칸으로 넘어가는 단추를 막고 까닭을 보인다.
+ */
+function GuideCard({
+  open,
+  note,
+  off,
+  write,
+  onNext,
+  onComplete,
+  c,
+}: {
+  open: ThrowingSessionView;
+  note: string | null;
+  off: boolean;
+  write: Write;
+  onNext: (token: string, to: number) => void;
+  onComplete: (token: string, cursor?: number) => void;
+  c: Palette;
+}) {
+  const g = open.guide!;
+  const cue = g.current;
+  const blocked = !!g.blocked;
+  const step = `${g.cursor + 1}/${g.total}`;
+  return (
+    <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+      <View style={st.titleLine}>
+        <Badge label="훈련 진행 중" tone="link" c={c} />
+        <Text style={[s.smallBold, { color: c.muted }]} accessibilityLabel={`전체 ${g.total}단계 중 ${g.cursor + 1}단계`}>
+          {step}
+        </Text>
+      </View>
+      <View style={st.progress} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {g.cues.map((x, i) => (
+          <View key={x.key} style={[st.progressSeg, { backgroundColor: i <= g.cursor ? c.link : withAlpha(c.muted, 0.2) }]} />
+        ))}
+      </View>
+      <Text lineBreakStrategyIOS="hangul-word" style={[s.small, { color: c.muted }]}>
+        {open.title}
+      </Text>
+      {cue.when ? <When text={cue.when} c={c} /> : null}
+      <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[s.section, { color: c.ink }]}>
+        {cue.title}
+      </Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.ink }]}>
+        {cue.body}
+      </Text>
+      {note ? <Reason text={note} c={c} /> : null}
+      {blocked ? <Reason text={g.blocked!} c={c} lock /> : null}
+      {g.next && !blocked ? (
+        <View style={[st.nextBox, { backgroundColor: withAlpha(c.muted, 0.08) }]}>
+          <Text style={[s.small, { color: c.muted }]}>다음</Text>
+          <Text lineBreakStrategyIOS="hangul-word" style={[s.bodyBold, { color: c.ink }]}>
+            {g.next.title}
+          </Text>
+        </View>
+      ) : null}
+      <ActionButton
+        label={g.isLast ? '훈련 완료' : '다음'}
+        a11yLabel={blocked ? '진행 제한' : g.isLast ? `${open.title} 훈련 완료` : `다음 단계, ${g.next!.title}`}
+        onPress={() => (g.isLast ? onComplete(open.token, g.cursor) : onNext(open.token, g.cursor + 1))}
+        disabled={off || blocked}
+        busy={write.busy === (g.isLast ? 'complete' : 'next')}
+      />
+    </View>
+  );
+}
+
+/** 시작 전 미리 보이는 오늘 순서 — 이름만, 첫 칸을 굵게 */
+function CueList({ cues, title, c }: { cues: ThrowingCue[]; title: string; c: Palette }) {
+  return (
+    <View style={{ gap: 6 }} accessible accessibilityLabel={`${title}, ${cues.map((x, i) => `${i + 1} ${x.title}`).join(', ')}`}>
+      <Text style={[s.smallBold, { color: c.muted }]}>{title}</Text>
+      {cues.map((x, i) => (
+        <View key={x.key} style={st.cueRow}>
+          <Text style={[s.smallBold, { color: c.link, minWidth: 18 }]}>{i + 1}</Text>
+          <Text lineBreakStrategyIOS="hangul-word" style={[i === 0 ? s.bodyBold : s.body, { color: i === 0 ? c.ink : c.muted, flex: 1 }]}>
+            {x.when ? `${x.when} · ${x.title}` : x.title}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** 오늘 기록 뒤 다음 할 일 — 날짜 · 할 일 · 회복일 · 직접 정할 것(단계 끝내기 · 프로그램 마치기) */
+function NextAction({ next, c }: { next: NonNullable<ThrowingActiveView['next']>; c: Palette }) {
+  return (
+    <View style={[st.nextBox, { backgroundColor: withAlpha(c.link, 0.08) }]}>
+      <Text style={[s.smallBold, { color: c.link }]}>{next.kind === 'situation' ? '다음 할 일' : '다음 훈련'}</Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={[s.bodyBold, { color: c.ink }]}>
+        {`${dayLabel(next.date, true)} · ${next.title}`}
+      </Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.muted }]}>
+        {next.body}
+      </Text>
+      {next.decision ? (
+        <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.ink }]}>
+          {next.decision}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** 마친 프로그램 — 시작 화면으로 돌아간 것처럼 보이지 않게 마침부터 보이고, 다시 시작은 직접 누른다 */
+function FinishedPanel({ name, run, onRestart, c }: { name: string; run: ThrowingPlanView['runs'][number]; onRestart: () => void; c: Palette }) {
+  return (
+    <View style={[s.card, { backgroundColor: c.card, boxShadow: c.float }]}>
+      <Badge label="완료" tone="link" c={c} />
+      <Text accessibilityRole="header" lineBreakStrategyIOS="hangul-word" style={[s.section, { color: c.ink }]}>
+        프로그램을 마쳤습니다.
+      </Text>
+      <Text lineBreakStrategyIOS="hangul-word" style={[s.body, { color: c.ink }]}>
+        {name}
+      </Text>
+      <Fact label="기간" value={`${dayLabel(run.startedOn)}~${dayLabel(run.endedOn)}`} c={c} />
+      <Fact label="완료 기록" value={`${run.sessions}회 · 지난 기록은 유지됩니다.`} c={c} />
+      <ActionButton label="다시 시작" a11yLabel={`${name} 다시 시작`} tone="secondary" onPress={onRestart} />
     </View>
   );
 }
@@ -850,4 +1102,8 @@ const st = StyleSheet.create({
   check: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, minHeight: 44, paddingVertical: 6 },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   reason: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10 },
+  progress: { flexDirection: 'row', gap: 4 },
+  progressSeg: { flex: 1, height: 4, borderRadius: 2 },
+  nextBox: { borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
+  cueRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
 });

@@ -643,6 +643,8 @@ export function MechanicsStart({
   fresh,
   inline = false,
   onStarted,
+  initialPick = null,
+  onPickClosed,
   c,
 }: {
   reload: Reload;
@@ -651,9 +653,13 @@ export function MechanicsStart({
   inline?: boolean;
   /** 난이도를 고르고 등록한 뒤(트레이닝 탭은 이어서 오늘 장비를 고른다) */
   onStarted?: () => void;
+  /** 수준 카드에서 고른 수준(R6) — 고르기 창을 그 수준이 선택된 채 연다(등록은 단추를 눌러야) */
+  initialPick?: LevelKey | null;
+  /** 고르기 창이 닫혔다(등록했든 아니든) */
+  onPickClosed?: () => void;
   c: Palette;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!!initialPick);
   return (
     <>
       <TodayCard
@@ -670,7 +676,17 @@ export function MechanicsStart({
       {inline ? null : <FindDrillsRow gear={null} level={null} c={c} />}
       {/* 트레이닝 탭 안에서는 시트 없이 칸 안에서 고른다(이어지는 장비 고르기도 칸 안 — 창 둘이 겹치지 않게) */}
       {open && inline && fresh ? <InlineLevelPick reload={reload} onStarted={onStarted} onCancel={() => setOpen(false)} c={c} /> : null}
-      {open && !inline ? <LevelPickSheet reload={reload} onClose={() => setOpen(false)} c={c} /> : null}
+      {open && !inline ? (
+        <LevelPickSheet
+          reload={reload}
+          initialPick={initialPick ?? null}
+          onClose={() => {
+            setOpen(false);
+            onPickClosed?.();
+          }}
+          c={c}
+        />
+      ) : null}
     </>
   );
 }
@@ -695,8 +711,8 @@ function FindDrillsRow({ gear, level, c }: { gear: readonly string[] | null; lev
 }
 
 /** 난이도 고르기 상태 · 등록(startMechanicsProgram — 난이도가 없을 때 처음 등록만) — 시트(상세 화면)와 펼친 칸(트레이닝 탭)이 같이 쓴다 */
-function useLevelPick(reload: Reload, after: () => void) {
-  const [pick, setPick] = useState<LevelKey | null>(null);
+function useLevelPick(reload: Reload, after: () => void, initial: LevelKey | null = null) {
+  const [pick, setPick] = useState<LevelKey | null>(initial);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const chosen = pick ? mechanicsLevel(pick) : null;
@@ -718,12 +734,16 @@ function useLevelPick(reload: Reload, after: () => void) {
   return { pick, setPick, pending, error, start, label };
 }
 
-function LevelPickSheet({ reload, onClose, c }: { reload: Reload; onClose: () => void; c: Palette }) {
+function LevelPickSheet({ reload, onClose, initialPick = null, c }: { reload: Reload; onClose: () => void; initialPick?: LevelKey | null; c: Palette }) {
   /* 상세 화면은 예전 차례 그대로 — 다시 받은 뒤 닫는다 */
-  const p = useLevelPick(async () => {
-    await reload();
-    onClose();
-  }, () => undefined);
+  const p = useLevelPick(
+    async () => {
+      await reload();
+      onClose();
+    },
+    () => undefined,
+    initialPick
+  );
   const { pick, setPick, pending, error } = p;
   return (
     <Sheet
@@ -789,8 +809,25 @@ function LevelOptions({ pick, setPick, error, c }: { pick: LevelKey | null; setP
 /* ----------------------------- 관리 · 장비 ----------------------------- */
 
 /** 관리(…) — 난이도 변경 · 이전 3D 훈련 · 처음부터 다시 하기. 바꾸면 진행이 어떻게 되는지 먼저 알리고 묻는다(기록은 지우지 않는다) */
-export function ManageSheet({ program, fresh, reload, onClose, c }: { program: MechanicsProgramView | null; fresh: boolean; reload: Reload; onClose: () => void; c: Palette }) {
-  const [view, setView] = useState<'menu' | 'level' | 'history'>('menu');
+export function ManageSheet({
+  program,
+  fresh,
+  reload,
+  onClose,
+  initialView = 'menu',
+  suggest = null,
+  c,
+}: {
+  program: MechanicsProgramView | null;
+  fresh: boolean;
+  reload: Reload;
+  onClose: () => void;
+  /** 수준 카드에서 다른 수준을 고르고 왔다(R6) — 난이도 변경부터 연다(바꾸기는 그 창의 확인 그대로) */
+  initialView?: 'menu' | 'level' | 'history';
+  suggest?: LevelKey | null;
+  c: Palette;
+}) {
+  const [view, setView] = useState<'menu' | 'level' | 'history'>(initialView);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const reset = () =>
@@ -828,6 +865,9 @@ export function ManageSheet({ program, fresh, reload, onClose, c }: { program: M
         </View>
       ) : view === 'level' && program?.level ? (
         <View style={{ gap: 10 }}>
+          {suggest && suggest !== program.level ? (
+            <Text style={[st.smallBold, { color: c.ink }]}>{`${mechanicsLevel(suggest).name} 수준으로 바꾸려면 아래에서 선택합니다.`}</Text>
+          ) : null}
           <Text style={[st.small, { color: c.muted }]}>
             {program.index > 0 ? `바꾸면 그 난이도의 1번째 훈련부터 시작해요. 지금까지 한 드릴 기록과 완료 기록은 남아요.` : '아직 마친 훈련이 없어요.'}
           </Text>

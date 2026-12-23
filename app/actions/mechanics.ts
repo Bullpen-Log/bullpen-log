@@ -31,9 +31,12 @@ import { loadCurrentMechanicsFold, loadMechanicsEquipment, loadMechanicsProgram 
 import { loadFocusOffer } from '@/lib/mechanics/focus-load';
 import { ageFromBirthDate } from '@/lib/profile';
 import {
+  advanceCue,
   advancePhase,
+  ageGate,
   completeSession,
   emptyThrowingState,
+  finishVeloRun,
   openSession,
   setAnchor,
   startPlan,
@@ -42,6 +45,31 @@ import {
   type ThrowingPlanView,
   type ThrowingState,
 } from '@/lib/mechanics/throwing';
+import * as libraryCache from '@/lib/library-cache';
+import { throwingProgram } from '@/lib/mechanics/throwing-catalog';
+import { VELO_PROGRAM_ID, VELO_ROLES, VELO_SCHEDULE, isVeloRole, veloStartChoices, veloStartError } from '@/lib/mechanics/throwing-calendar';
+import { VELO_DRILLS, isVeloDrill, veloDayPlan, veloItemsOf, type VeloDayPlan } from '@/lib/mechanics/throwing-velo-plan';
+import {
+  VELO_CONFIRMS,
+  VELO_CONFIRM_TEXT,
+  VELO_SKIP_REASONS,
+  VELO_STOP_LABEL,
+  handOf,
+  isStopReason,
+  veloCanFinishRun,
+  veloPreview,
+  veloSessionType,
+  veloStep,
+  veloView,
+  type VeloCtx,
+  type VeloLogEffect,
+  type VeloOp,
+  type VeloSetInput,
+  type VeloSkipReason,
+  type VeloView,
+} from '@/lib/mechanics/throwing-velo';
+import { VELO_SEASONS, isVeloSeason, isWeekdays, lockedStrengthRows } from '@/lib/mechanics/velocity-strength';
+import { veloMediaView, type VeloLibraryRow, type VeloMediaView } from '@/lib/mechanics/velocity-media';
 import {
   countFeel,
   canUseVariant,
@@ -848,6 +876,8 @@ export async function startThrowingPlan(input: unknown): Promise<ThrowingResult>
     const row = await tx.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } });
     const prog = row ? readProgramState(row.progress) : freshState(null);
     const age = await throwingAge(tx, user.id);
+    /* 진행 중인 16주 일정(VELO-16W-01)을 다른 프로그램으로 바꾸면 열린 날을 부분 기록으로 닫는다 */
+    const veloOpen = prog.throwing?.run?.velo ? await veloCtxOf(tx, user.id, null) : null;
     const r = startPlan(prog.throwing ?? emptyThrowingState(), {
       runId,
       programId,
@@ -857,9 +887,11 @@ export async function startThrowingPlan(input: unknown): Promise<ThrowingResult>
       expectedRunId,
       today: toDateKey(appNow()),
       age,
+      ...(veloOpen ? { now: veloOpen.now, hand: veloOpen.hand, logIdOf: (rid: string, n: number) => veloLogId(user.id, rid, n) } : {}),
     });
     if ('error' in r) return r;
     if (r.already) return { ok: true as const };
+    if (r.logs?.length) await writeVeloLogs(tx, user.id, r.logs);
     const progress = asJson(programStateJson({ ...prog, throwing: r.state }));
     await tx.mechanicsProgram.upsert({ where: { userId: user.id }, create: { userId: user.id, focus: null, progress }, update: { progress } });
     return { ok: true as const };
@@ -880,20 +912,43 @@ export async function startThrowingSession(input: unknown): Promise<{ ok: true; 
   if (!isInput(input) || typeof input.runId !== 'string' || typeof input.stepKey !== 'string' || typeof input.token !== 'string')
     return { error: UPDATE_APP };
   const { runId, stepKey, token } = input;
+  /* R6 앱은 단계 안내로 연다(guided). 예전 앱은 이 칸이 없어 예전처럼 안내 없이 */
+  const guided = input.guided === true;
   return changeThrowing<{ state: ThrowingState; token: string }>(user.id, async (s, tx) => {
     const [age, fold] = await Promise.all([throwingAge(tx, user.id), loadCurrentMechanicsFold(user.id, tx)]);
-    const r = openSession(s, { runId, stepKey, token, ...nowParts(), age, fold: asFold(fold) });
+    const r = openSession(s, { runId, stepKey, token, ...nowParts(), age, fold: asFold(fold), guided });
     return 'error' in r ? r : { state: r.state, token: r.open.token };
   });
 }
 
-/** 완료 기록 — 같은 token 을 다시 보내도 한 번만 남는다 */
+/**
+ * 단계 안내의 다음 칸(THROWING-R6) — 한 칸씩만, 같은 to 를 다시 보내면 그대로. 넘길 때마다 나이 · 접기 판정을 다시 읽는다
+ * (접는 날에는 던지는 칸으로 넘어가지 않는다). 완료는 completeThrowingSession 이 마지막 칸에서만.
+ */
+export async function advanceThrowingStep(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.token !== 'string' || !Number.isInteger(input.to)) return { error: UPDATE_APP };
+  const runId = input.runId,
+    token = input.token,
+    to = input.to as number;
+  return changeThrowing(user.id, async (s, tx) => {
+    const [age, fold] = await Promise.all([throwingAge(tx, user.id), loadCurrentMechanicsFold(user.id, tx)]);
+    const r = advanceCue(s, { runId, token, to, today: nowParts().today, age, fold: asFold(fold) });
+    return 'error' in r ? r : { state: r.state };
+  });
+}
+
+/** 완료 기록 — 같은 token 을 다시 보내도 한 번만 남는다. 단계 안내 세션은 마지막 칸(cursor)에서만 */
 export async function completeThrowingSession(input: unknown): Promise<ThrowingResult> {
   const user = await requireUser();
   if (!isInput(input) || typeof input.runId !== 'string' || typeof input.token !== 'string') return { error: UPDATE_APP };
   const { runId, token } = input;
-  return changeThrowing(user.id, (s) => {
-    const r = completeSession(s, { runId, token, ...nowParts() });
+  const cursor = Number.isInteger(input.cursor) ? (input.cursor as number) : undefined;
+  return changeThrowing(user.id, async (s, tx) => {
+    // 완료된 요청의 재시도는 기존 영수증을 그대로 돌려줍니다.
+    const guided = s.run?.open?.guided && s.run.open.token === token;
+    const [age, fold] = guided ? await Promise.all([throwingAge(tx, user.id), loadCurrentMechanicsFold(user.id, tx)]) : [undefined, null];
+    const r = completeSession(s, { runId, token, ...nowParts(), cursor, age, fold: asFold(fold) });
     return 'error' in r ? r : { state: r.state };
   });
 }
@@ -905,4 +960,321 @@ export async function advanceThrowingPhase(input: unknown): Promise<ThrowingResu
   const runId = input.runId,
     phase = input.phase as number;
   return changeThrowing(user.id, (s) => advancePhase(s, { runId, phase, today: nowParts().today }));
+}
+
+/* ------------------------------------------------------------------------------------------------------------------------------
+ * 비시즌 구속 훈련 16주 일정(VELO-16W-01, 2026-12-23) — 투구 탭 → 프로그램 → 비시즌 구속 훈련에서 새 앱이 고른 경우만.
+ * 상태는 progress.throwing.run.velo(lib/mechanics/throwing-velo.ts — 순수 전이). 같은 사람 잠금 안에서 읽고 → 전이하고 → 쓴다.
+ * 날짜는 서버(appNow), 나이 관문은 프로필 생년월일, 던지는 동작은 접기 판정(loadCurrentMechanicsFold)을 쓸 때마다 다시 본다.
+ * 투구 기록(PitchLog)은 닫힌 날마다 한 줄 — id 는 회원 · run · 일차로 정해 재시도해도 한 줄이다. 사용자가 고른 기존 기록은 다시 더하지 않는다.
+ * 예전 run · 예전 앱 · 다른 프로그램은 위의 R6 동작 그대로다.
+ * ------------------------------------------------------------------------------------------------------------------------------ */
+
+/** 회원 · run · 일차 → 투구 기록 id(UUID 모양) */
+function veloLogId(userId: string, runId: string, n: number): string {
+  const hash = createHash('sha256').update(`velo:${userId}:${runId}:${n}`).digest('hex').slice(0, 32);
+  const variant = (8 + (Number.parseInt(hash[16], 16) % 4)).toString(16);
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-${variant}${hash.slice(17, 20)}-${hash.slice(20)}`;
+}
+
+async function writeVeloLogs(tx: Prisma.TransactionClient, userId: string, logs: readonly VeloLogEffect[]) {
+  for (const l of logs) {
+    const memo = `비시즌 구속 훈련 · ${l.n}일차 ${l.title} · 실제 ${l.throws}구`;
+    await tx.pitchLog.upsert({
+      where: { id: l.id },
+      create: {
+        id: l.id,
+        userId,
+        date: dbDate(l.on),
+        sessionType: veloSessionType(l.code),
+        pitchCount: l.throws,
+        ...effortFields(l.effort),
+        memo,
+        videoPaths: [],
+      },
+      update: { pitchCount: l.throws, ...effortFields(l.effort), memo },
+    });
+  }
+}
+
+/** 나이 관문 · 접기 · 던지는 손 · 투구 기록 id — 쓸 때마다 새로 읽는다 */
+async function veloCtxOf(tx: Prisma.TransactionClient, userId: string, runId: string | null): Promise<VeloCtx> {
+  const [u, fold] = await Promise.all([
+    tx.user.findUnique({ where: { id: userId }, select: { birthDate: true, throwingHand: true } }),
+    loadCurrentMechanicsFold(userId, tx),
+  ]);
+  const age = u?.birthDate ? ageFromBirthDate(u.birthDate, appNow()) : null;
+  return {
+    ...nowParts(),
+    gate: ageGate(throwingProgram(VELO_PROGRAM_ID)!, null, age),
+    fold: asFold(fold),
+    hand: handOf(u?.throwingHand),
+    ...(runId ? { logIdOf: (n: number) => veloLogId(userId, runId, n) } : {}),
+  };
+}
+
+/** 하루 순서의 시범 영상 — 검수 목록의 정확한 ID 만, 지금 보이는 라이브러리 줄로(lib/mechanics/velocity-media.ts) */
+async function veloMediaOf(plans: readonly (VeloDayPlan | null)[]): Promise<Record<string, VeloMediaView>> {
+  const labels = [
+    ...new Set(
+      plans.flatMap((p) => (p ? veloItemsOf(p).flatMap((it) => [it.media, ...it.sets.map((s) => s.media)]).filter((m): m is string => !!m) : []))
+    ),
+  ];
+  if (!labels.length) return {};
+  const [exercises, guides] = await Promise.all([libraryCache.visibleExercises(), libraryCache.visibleGuides()]);
+  const row = (r: { id: string; title: string; videoPath: string | null; referenceVideoId: string | null; aspectRatio: number | null }): VeloLibraryRow => ({
+    id: r.id,
+    title: r.title,
+    videoPath: r.videoPath,
+    referenceVideoId: r.referenceVideoId,
+    aspectRatio: r.aspectRatio,
+  });
+  const lib = { exercises: exercises.map(row), guides: guides.map(row) };
+  return Object.fromEntries(labels.map((l) => [l, veloMediaView(l, lib)]));
+}
+
+/** 오늘 이미 남긴 투구 기록(경기 · 불펜 연결 후보) — 이 일정이 만든 줄은 뺀다 */
+async function veloLogsToday(userId: string, today: string, own: ReadonlySet<string>) {
+  const rows = await db.pitchLog.findMany({
+    where: { userId, date: dbDate(today) },
+    select: { id: true, sessionType: true, pitchCount: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  return rows.filter((r) => !own.has(r.id) && r.sessionType !== '휴식');
+}
+
+export type VeloStartInfo = {
+  today: string;
+  schedule: string;
+  starts: string[];
+  roles: { key: string; label: string }[];
+  drills: { key: string; label: string; colors: string[][] }[];
+  confirms: { key: string; text: string }[];
+  hybridB: { key: '60-70' | '70-80'; label: string }[];
+  seasons: { key: string; label: string; pages: string; locked: { key: string; label: string; week: number; amount: string; page: number }[] }[];
+  skipReasons: { key: string; label: string }[];
+  stopReasons: { key: string; label: string }[];
+  gate: string | null;
+};
+
+/** 새 일정 화면이 그리는 것 — 진행 중인 새 일정(없으면 null)과 시작 화면의 선택지. 읽기만 한다 */
+export async function loadVelocityPlan(_arg?: unknown): Promise<
+  { ok: true; velo: (VeloView & { media: Record<string, VeloMediaView>; logsToday: { id: string; sessionType: string; pitchCount: number }[] }) | null; start: VeloStartInfo }
+> {
+  void _arg;
+  const user = await requireUser();
+  const [row, ctx] = await Promise.all([
+    db.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } }),
+    veloCtxOf(db, user.id, null),
+  ]);
+  const state = (row ? readProgramState(row.progress).throwing : null) ?? emptyThrowingState();
+  const view = veloView(state, ctx);
+  const start: VeloStartInfo = {
+    today: ctx.today,
+    schedule: VELO_SCHEDULE,
+    starts: veloStartChoices(ctx.today, 4),
+    roles: VELO_ROLES.map((r) => ({ key: r.key, label: r.label })),
+    drills: VELO_DRILLS.map((d) => ({ key: d.key, label: d.label, colors: d.colors.map((c) => [...c]) })),
+    confirms: VELO_CONFIRMS.map((k) => ({ key: k, text: VELO_CONFIRM_TEXT[k] })),
+    hybridB: [
+      { key: '60-70', label: '체감 60~70%(원문 15쪽)' },
+      { key: '70-80', label: '체감 70~80%(원문 13쪽)' },
+    ],
+    seasons: VELO_SEASONS.map((s) => ({
+      key: s.key,
+      label: s.label,
+      pages: s.pages,
+      locked: lockedStrengthRows(s.key).map((r) => ({ key: r.key, label: r.label, week: r.week, amount: r.amount, page: r.page })),
+    })),
+    skipReasons: VELO_SKIP_REASONS.map((key) => ({ key, label: VELO_STOP_LABEL[key] })),
+    stopReasons: Object.entries(VELO_STOP_LABEL).map(([key, label]) => ({ key, label })),
+    gate: ctx.gate,
+  };
+  if (!view) return { ok: true, velo: null, start };
+  const run = state.run!.velo!;
+  const todayPlan = view.day?.plan ?? (view.n >= 1 && view.n <= 112 ? veloPreview(run, view.n, ctx.hand) : null);
+  const own = new Set(run.days.map((d) => d.log?.id).filter((x): x is string => !!x));
+  const [media, logsToday] = await Promise.all([veloMediaOf([todayPlan]), veloLogsToday(user.id, ctx.today, own)]);
+  return { ok: true, velo: { ...view, media, logsToday }, start };
+}
+
+/**
+ * 미리보기 한 날 — 진행 중이면 그 일정, 시작 전이면 고른 역할 · 시작일 · 드릴로. 시작 버튼 없음. 읽기만 한다
+ * (이름이 load 로 시작해야 앱 rpc 가 읽기로 다룬다 — 쓰기로 보면 부를 때마다 받아 둔 화면 값을 버린다)
+ */
+export async function loadVelocityPreview(input: unknown): Promise<{ ok: true; plan: VeloDayPlan; media: Record<string, VeloMediaView> } | ThrowingErr> {
+  const user = await requireUser();
+  if (!isInput(input) || !Number.isInteger(input.n)) return { error: UPDATE_APP };
+  const n = input.n as number;
+  if (n < 1 || n > 112) return { error: '1~112일차만 볼 수 있습니다.' };
+  const [row, ctx] = await Promise.all([
+    db.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } }),
+    veloCtxOf(db, user.id, null),
+  ]);
+  const state = (row ? readProgramState(row.progress).throwing : null) ?? emptyThrowingState();
+  const run = state.run?.velo ?? null;
+  let plan: VeloDayPlan | null = null;
+  if (run && input.draft !== true) plan = veloPreview(run, n, ctx.hand);
+  else {
+    const drills = Array.isArray(input.drills) ? input.drills : [];
+    if (!isVeloRole(input.role)) return { error: '역할을 선택합니다.' };
+    if (veloStartError(input.startOn, ctx.today)) return { error: '시작 월요일을 선택합니다.' };
+    if (drills.length !== 2 || !isVeloDrill(drills[0]) || !isVeloDrill(drills[1]) || drills[0] === drills[1]) return { error: '개인 드릴 2개를 선택합니다.' };
+    plan = veloDayPlan(
+      {
+        role: input.role,
+        startOn: input.startOn as string,
+        drills: [drills[0], drills[1]],
+        rollIn: input.rollIn === 'green-blue' || input.rollIn === 'blue-red' ? input.rollIn : null,
+        hybridB: input.hybridB === '60-70' || input.hybridB === '70-80' ? input.hybridB : null,
+        strength: null,
+        hand: ctx.hand,
+      },
+      n
+    );
+  }
+  if (!plan) return { error: '1~112일차만 볼 수 있습니다.' };
+  return { ok: true, plan, media: await veloMediaOf([plan]) };
+}
+
+/** 새 16주 일정으로 시작(바꾸기 포함) — 기존 시작 관문(성인 · 코치 · 장비)과 새 확인 항목을 함께 본다 */
+export async function startVelocityPlan(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || input.schedule !== VELO_SCHEDULE) return { error: UPDATE_APP };
+  const runId = input.runId;
+  const expectedRunId = typeof input.expectedRunId === 'string' ? input.expectedRunId : null;
+  const confirmations = Array.isArray(input.confirmations) ? input.confirmations.filter((c): c is string => typeof c === 'string').slice(0, 5) : [];
+  return withMechanicsTransaction(user.id, async (tx) => {
+    const row = await tx.mechanicsProgram.findUnique({ where: { userId: user.id }, select: { progress: true } });
+    const prog = row ? readProgramState(row.progress) : freshState(null);
+    const ctx = await veloCtxOf(tx, user.id, null);
+    const age = await throwingAge(tx, user.id);
+    const r = startPlan(prog.throwing ?? emptyThrowingState(), {
+      runId,
+      programId: VELO_PROGRAM_ID,
+      variant: null,
+      anchor: null,
+      confirmations,
+      expectedRunId,
+      today: ctx.today,
+      age,
+      velo: { role: input.role, startOn: input.startOn, drills: input.drills, rollIn: input.rollIn ?? null, hybridB: input.hybridB ?? null, confirms: input.confirms },
+      now: ctx.now,
+      hand: ctx.hand,
+      logIdOf: (rid, n) => veloLogId(user.id, rid, n),
+    });
+    if ('error' in r) return r;
+    if (r.already) return { ok: true as const };
+    if (r.logs?.length) await writeVeloLogs(tx, user.id, r.logs);
+    const progress = asJson(programStateJson({ ...prog, throwing: r.state }));
+    await tx.mechanicsProgram.upsert({ where: { userId: user.id }, create: { userId: user.id, focus: null, progress }, update: { progress } });
+    return { ok: true as const };
+  });
+}
+
+const veloInt = (x: unknown): number | null => (Number.isInteger(x) ? (x as number) : null);
+
+/** 화면 입력 → 한 동작(모양이 아니면 null — 예전 앱 · 잘못된 요청) */
+function veloOpOf(input: Record<string, unknown>): VeloOp | null {
+  const token = typeof input.token === 'string' ? input.token : null;
+  const item = typeof input.item === 'string' ? input.item : null;
+  switch (input.op) {
+    case 'open':
+      return token && Number.isInteger(input.n) ? { op: 'open', n: input.n as number, token } : null;
+    case 'record': {
+      if (!token || !item || typeof input.set !== 'string' || !isInput(input.values)) return null;
+      const v = input.values;
+      /* 아는 칸만 옮긴다 — 모양 검사는 lib/mechanics/throwing-velo.ts cleanValues 가 한다 */
+      const values: VeloSetInput = {};
+      for (const k of ['reps', 'feet', 'yards', 'seconds', 'effort', 'speed', 'ball', 'note'] as const) if (v[k] != null) values[k] = v[k];
+      return { op: 'record', token, item, set: input.set, values };
+    }
+    case 'advance':
+      return token && typeof input.from === 'string' ? { op: 'advance', token, from: input.from } : null;
+    case 'skip':
+      /* 통증은 건너뛰기 까닭이 아니다 — 순수 전이가 멈춤으로 안내한다 */
+      return token && item && isStopReason(input.why) ? { op: 'skip', token, item, why: input.why as VeloSkipReason } : null;
+    case 'coach':
+      return token && item && typeof input.text === 'string' ? { op: 'coach', token, item, text: input.text } : null;
+    case 'consecutive':
+      return token ? { op: 'consecutive', token } : null;
+    case 'form':
+      return token && (input.form === 'short' || input.form === 'long') ? { op: 'form', token, form: input.form } : null;
+    case 'game':
+      return token && typeof input.appeared === 'boolean' ? { op: 'game', token, appeared: input.appeared, log: null } : null;
+    case 'stop':
+      return token && isStopReason(input.why) && (input.effort == null || Number.isInteger(input.effort))
+        ? { op: 'stop', token, why: input.why, effort: veloInt(input.effort) }
+        : null;
+    case 'finish':
+      return token && (input.effort == null || Number.isInteger(input.effort)) ? { op: 'finish', token, effort: veloInt(input.effort), link: null } : null;
+    case 'effort':
+      return Number.isInteger(input.n) && Number.isInteger(input.effort) ? { op: 'effort', n: input.n as number, effort: input.effort as number } : null;
+    case 'roleCheck':
+      return isVeloRole(input.role) && typeof input.same === 'boolean' && Array.isArray(input.games) && typeof input.coach === 'boolean'
+        ? { op: 'roleCheck', role: input.role, same: input.same, games: input.games.filter((g): g is string => typeof g === 'string').slice(0, 20), coach: input.coach }
+        : null;
+    case 'future':
+      return { op: 'future' };
+    case 'hybridB':
+      return (input.value === '60-70' || input.value === '70-80') && typeof input.coach === 'boolean' ? { op: 'hybridB', value: input.value, coach: input.coach } : null;
+    case 'strength': {
+      if (typeof input.overlap !== 'boolean') return null;
+      if (input.plan === null) return { op: 'strength', plan: null, overlap: input.overlap };
+      const p = isInput(input.plan) ? input.plan : null;
+      if (!p || !isVeloSeason(p.season) || typeof p.startOn !== 'string' || !isWeekdays(p.weekdays) || (p.coachValues != null && !isInput(p.coachValues))) return null;
+      const coachValues = Object.fromEntries(Object.entries((p.coachValues as Record<string, unknown>) ?? {}).filter((e): e is [string, string] => typeof e[1] === 'string'));
+      return { op: 'strength', plan: { season: p.season, startOn: p.startOn, weekdays: [...p.weekdays] as [number, number, number], coachValues }, overlap: input.overlap };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * 새 일정의 쓰기 하나 — 여는 것 · 세트 기록 · 다음 동작 · 건너뛰기 · 코치 지정 · 연속 투구 확인 · 가중구 구성 · 경기 연결 · 중단 · 마침 ·
+ * 15주 재확인 · 남은 일정 재승인 · 웨이트 일정. rid(요청 id)가 같으면 한 번만, rev(화면이 본 판)가 다르면 다시 읽게 한다.
+ */
+export async function velocityStep(input: unknown): Promise<{ ok: true; token?: string } | ThrowingErr> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string' || typeof input.rid !== 'string') return { error: UPDATE_APP };
+  const op = veloOpOf(input);
+  /* 화면이 본 판(rev)은 꼭 보낸다 — 두 기기에서 같이 진행할 때 늦은 화면의 쓰기를 막는다(설계 '저장') */
+  if (!op || !Number.isInteger(input.rev)) return { error: UPDATE_APP };
+  const runId = input.runId,
+    rid = input.rid;
+  const rev = input.rev as number;
+  const logId = typeof input.logId === 'string' ? input.logId : null;
+  return changeThrowing<{ state: ThrowingState; token?: string }>(user.id, async (s, tx) => {
+    const ctx = await veloCtxOf(tx, user.id, runId);
+    let resolved: VeloOp = op;
+    /* 경기 · 마침에 고른 기존 투구 기록 — 이 회원의 오늘 기록이어야 한다(경기 연결은 '경기'만) */
+    if ((op.op === 'game' && op.appeared) || (op.op === 'finish' && logId)) {
+      if (!logId) return { error: '투구 기록에서 이날 경기를 먼저 남긴 뒤 연결합니다.', code: 'order' };
+      const log = await tx.pitchLog.findFirst({ where: { id: logId, userId: user.id, date: dbDate(ctx.today) }, select: { id: true, pitchCount: true, sessionType: true } });
+      if (!log || log.sessionType === '휴식' || (op.op === 'game' && log.sessionType !== '경기')) return { error: '오늘 남긴 투구 기록에서 다시 선택합니다.', code: 'stale' };
+      if (Array.from({ length: 112 }, (_, k) => veloLogId(user.id, runId, k + 1)).includes(log.id)) return { error: '이 일정이 만든 기록은 연결할 수 없습니다.' };
+      const link = { id: log.id, pitches: log.pitchCount, type: log.sessionType };
+      resolved = op.op === 'game' ? { ...op, log: link } : { ...op, link };
+    }
+    const r = veloStep(s, { runId, rid, rev, ...resolved }, ctx);
+    if ('error' in r) return r;
+    if (r.logs.length) await writeVeloLogs(tx, user.id, r.logs);
+    return { state: r.state, ...(r.token ? { token: r.token } : {}) };
+  });
+}
+
+/** 16주 일정을 마친다(16주가 지났거나 마지막 날을 기록한 뒤) */
+export async function finishVelocityRun(input: unknown): Promise<ThrowingResult> {
+  const user = await requireUser();
+  if (!isInput(input) || typeof input.runId !== 'string') return { error: UPDATE_APP };
+  const runId = input.runId;
+  return changeThrowing(user.id, async (s, tx) => {
+    const ctx = await veloCtxOf(tx, user.id, runId);
+    const run = s.run?.velo ?? null;
+    const r = finishVeloRun(s, { runId, today: ctx.today, now: ctx.now, canFinish: !!run && veloCanFinishRun(run, ctx.today), hand: ctx.hand, logIdOf: ctx.logIdOf });
+    if ('error' in r) return r;
+    if (r.logs.length) await writeVeloLogs(tx, user.id, r.logs);
+    return { state: r.state };
+  });
 }

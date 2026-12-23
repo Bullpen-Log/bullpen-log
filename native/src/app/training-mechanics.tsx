@@ -25,6 +25,8 @@ import {
   SymptomChips,
 } from '~/training/mechanics-parts';
 import { Fold, Screen, s, useJump, useScreenData } from '~/training/screen';
+import type { LevelKey } from '@/lib/mechanics/levels';
+import { lessonLevelParam, levelHandoff } from '~/pitch/program-preview';
 import { useRememberPart } from '~/training/remember';
 
 /**
@@ -43,7 +45,7 @@ type Tab = (typeof TABS)[number]['value'];
 export default function TrainingMechanicsScreen() {
   useRememberPart('mechanics');
   const c = usePalette();
-  const params = useLocalSearchParams<{ tab?: string; el?: string; focus?: string }>();
+  const params = useLocalSearchParams<{ tab?: string; el?: string; focus?: string; level?: string }>();
   /* 3D 리포트 [처방 시작]에서 왔다 — 프로그램 칸을 받은 뒤 확인 시트를 한 번 연다 */
   const [offerId, setOfferId] = useState(typeof params.focus === 'string' ? params.focus : null);
   const [tab, setTab] = useState<Tab>(params.tab === 'elements' ? 'elements' : 'program');
@@ -61,6 +63,17 @@ export default function TrainingMechanicsScreen() {
   const data = state.data && state.data.tab === tab ? state.data : null;
   const [favOpen, setFavOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
+  /*
+   * 수준 카드에서 고른 수준(?level=, R6) — 최신 자료를 받은 뒤 한 번만: 수준이 없으면 그 수준이 선택된 고르기 창, 같은 수준이면 지금 연습 그대로,
+   * 다르면 기존 난이도 변경 창. 여기서는 쓰지 않는다(등록 · 바꾸기는 그 창의 확인 단추로만). 3D 처방 · 진도는 건드리지 않는다.
+   */
+  const [want, setWant] = useState(() => lessonLevelParam(params.level));
+  const handoff = data?.tab === 'program' && state.fresh ? levelHandoff(want, data.program?.level ?? null) : null;
+  if (handoff === 'resume') setWant(null);
+  const clearWant = () => {
+    setWant(null);
+    router.setParams({ level: undefined });
+  };
   return (
     <Screen
       title="투구 레슨"
@@ -86,7 +99,14 @@ export default function TrainingMechanicsScreen() {
       }
     >
       {data?.tab === 'program' ? (
-        <ProgramTab data={data} fresh={state.fresh} reload={state.load} c={c} />
+        <ProgramTab
+          data={data}
+          fresh={state.fresh}
+          reload={state.load}
+          pickLevel={handoff === 'pick' ? want : null}
+          onPickClosed={clearWant}
+          c={c}
+        />
       ) : data?.tab === 'elements' ? (
         <ElementsTab data={data} focus={typeof params.el === 'string' ? params.el : null} scroll={scroll} c={c} />
       ) : null}
@@ -106,8 +126,19 @@ export default function TrainingMechanicsScreen() {
         />
       ) : null}
       {favOpen ? <FavSheet elements={data?.tab === 'elements' ? data : null} onClose={() => setFavOpen(false)} c={c} /> : null}
-      {manageOpen && data?.tab === 'program' ? (
-        <ManageSheet program={data.program} fresh={state.fresh} reload={state.load} onClose={() => setManageOpen(false)} c={c} />
+      {(manageOpen || handoff === 'change') && data?.tab === 'program' ? (
+        <ManageSheet
+          program={data.program}
+          fresh={state.fresh}
+          reload={state.load}
+          initialView={handoff === 'change' ? 'level' : 'menu'}
+          suggest={handoff === 'change' ? want : null}
+          onClose={() => {
+            setManageOpen(false);
+            if (want) clearWant();
+          }}
+          c={c}
+        />
       ) : null}
     </Screen>
   );
@@ -171,13 +202,29 @@ function FavSheet({ elements, onClose, c }: { elements: AppMechanicsElementsTab 
  * 훈련 칸(2026-10-31 확정 시안 01) — 오늘 훈련 카드 · 장비 한 줄 · 구성 · 진도(~/training/mechanics-home), 그 밑에 3D 처방 · 남은 투구 기록 ·
  * 권하기 · 영상 비교 · 안내. 난이도 변경 · 처음부터 · 이전 3D 훈련은 오른쪽 위 관리(…)로 옮겼다.
  */
-function ProgramTab({ data, fresh, reload, c }: { data: AppMechanicsProgramTab; fresh: boolean; reload: () => Promise<void>; c: Palette }) {
+function ProgramTab({
+  data,
+  fresh,
+  reload,
+  pickLevel,
+  onPickClosed,
+  c,
+}: {
+  data: AppMechanicsProgramTab;
+  fresh: boolean;
+  reload: () => Promise<void>;
+  /** 수준 카드에서 고른 수준(R6) — 고르기 창을 그 수준으로 연다 */
+  pickLevel: LevelKey | null;
+  onPickClosed: () => void;
+  c: Palette;
+}) {
   const { program } = data;
   const [gearOpen, setGearOpen] = useState(false);
   if (!program?.level)
     return (
       <View style={{ gap: 14 }}>
-        <MechanicsStart reload={reload} fresh={fresh} c={c} />
+        {/* 넘겨받은 수준이 생기면 새로 붙여 그 수준이 선택된 창으로 연다 */}
+        <MechanicsStart key={pickLevel ?? 'plain'} reload={reload} fresh={fresh} initialPick={pickLevel} onPickClosed={onPickClosed} c={c} />
         <OverviewFold c={c} />
       </View>
     );

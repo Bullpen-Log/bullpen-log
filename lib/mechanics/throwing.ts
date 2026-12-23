@@ -24,7 +24,22 @@ import {
   type ThrowingProgram,
   type ThrowingStep,
 } from '@/lib/mechanics/throwing-catalog';
+import { guideCues, RECORD_ONLY_CUE, type ThrowingCue } from '@/lib/mechanics/throwing-guide';
+import { addDays, daysBetween, isDayKey, isThrowingId } from '@/lib/mechanics/throwing-days';
+import { VELO_PROGRAM_ID } from '@/lib/mechanics/throwing-calendar';
+import {
+  newVeloRun,
+  readVeloRun,
+  veloCloseOpen,
+  veloSessions,
+  veloUnresolved,
+  type VeloHand,
+  type VeloLogEffect,
+  type VeloRun,
+  type VeloStartInput,
+} from '@/lib/mechanics/throwing-velo';
 
+export type { ThrowingCue } from '@/lib/mechanics/throwing-guide';
 export const THROWING_HISTORY_KEEP = 120;
 export const THROWING_RUNS_KEEP = 30;
 /** 선발 순환의 지난 등판일로 고를 수 있는 날 — 오늘부터 13일 전까지 */
@@ -47,7 +62,10 @@ export type ThrowingEntry = {
   /** 접는 날 투구 없이 남긴 기록 */
   annotation: boolean;
 };
-export type ThrowingOpen = { token: string; stepKey: string; on: string; startedAt: string; annotation: boolean };
+/**
+ * guided · cursor(R6): 단계 안내로 연 세션만 가진다 — 지금 보는 안내 칸(0부터). 예전 앱이 연 세션은 두 칸이 없고 예전처럼 바로 완료한다.
+ */
+export type ThrowingOpen = { token: string; stepKey: string; on: string; startedAt: string; annotation: boolean; guided?: true; cursor?: number };
 export type ThrowingRun = {
   id: string;
   programId: string;
@@ -58,6 +76,11 @@ export type ThrowingRun = {
   /** 단계 방식의 지금 단계(0부터) — 다른 방식은 0 */
   phase: number;
   open: ThrowingOpen | null;
+  /**
+   * VELO-16W-01 — 비시즌 구속 훈련을 새 16주 일정으로 시작한 run 만 가진다(lib/mechanics/throwing-velo.ts). 있으면 예전 세션 동작은 막고
+   * 새 앱의 일자별 진행만 쓴다. 이 칸을 모르는 예전 서버로 되돌리면 칸이 버려져 예전 단계 방식 0단계로 읽힌다(되돌리기 전에 알릴 것).
+   */
+  velo?: VeloRun;
 };
 export type ThrowingRunSummary = {
   id: string;
@@ -72,28 +95,18 @@ export type ThrowingState = { v: 1; run: ThrowingRun | null; history: ThrowingEn
 /** 접기 판정(lib/mechanics/fold.ts MechanicsPainFold)에서 쓰는 두 칸 */
 export type ThrowingFold = { because: string; reason: string } | null;
 
-type Err = { error: string; code?: 'replace' | 'stale' | 'fold' | 'gate' };
+type Err = { error: string; code?: 'replace' | 'stale' | 'fold' | 'gate' | 'order' | 'hold' };
 const fail = (error: string, code?: Err['code']): Err => ({ error, ...(code ? { code } : {}) });
 
 const STALE = '진행 중인 프로그램이 변경되었습니다.\n화면을 다시 열어 주십시오.';
+const ORDER_CHANGED = '진행 순서가 변경되었습니다.\n화면을 다시 열어 주십시오.';
+const FOLD_STOP = '오늘은 남은 투구 순서를 진행하지 않습니다.';
+const pastOpen = (on: string, today: string, verb: string) =>
+  `${on === addDays(today, -1) ? '어제' : '지난날'} 시작한 세션이라 ${verb} 수 없습니다.\n오늘 다시 시작해 주십시오.`;
 
 /* ------------------------------- 날짜 ------------------------------- */
-
-const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-export function isDayKey(x: unknown): x is string {
-  if (typeof x !== 'string') return false;
-  const m = DAY_RE.exec(x);
-  if (!m) return false;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return d.toISOString().slice(0, 10) === x;
-}
-const dayNum = (key: string) => Math.round(Date.parse(`${key}T00:00:00Z`) / 86_400_000);
-const keyOf = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
-export const addDays = (key: string, days: number) => keyOf(dayNum(key) + days);
-export const daysBetween = (from: string, to: string) => dayNum(to) - dayNum(from);
-
-const ID_RE = /^[A-Za-z0-9_-]{8,64}$/;
-export const isThrowingId = (x: unknown): x is string => typeof x === 'string' && ID_RE.test(x);
+/* 날짜 키 셈은 lib/mechanics/throwing-days.ts(16주 일정과 같이 쓴다) — 예전 이름 그대로 내보낸다 */
+export { addDays, daysBetween, isDayKey, isThrowingId };
 
 /* ------------------------------- 읽기 ------------------------------- */
 
@@ -102,12 +115,18 @@ export const emptyThrowingState = (): ThrowingState => ({ v: 1, run: null, histo
 const str = (x: unknown) => (typeof x === 'string' ? x : null);
 const obj = (x: unknown) => (x && typeof x === 'object' && !Array.isArray(x) ? (x as Record<string, unknown>) : null);
 
-function readOpen(raw: unknown, steps: readonly ThrowingStep[], mode: ThrowingMode): ThrowingOpen | null {
+function readOpen(raw: unknown, program: ThrowingProgram, variant: string | null, steps: readonly ThrowingStep[]): ThrowingOpen | null {
   const o = obj(raw);
   if (!o || !isThrowingId(o.token) || !isDayKey(o.on) || typeof o.startedAt !== 'string') return null;
   const stepKey = str(o.stepKey);
+  const mode = program.mode;
   if (!stepKey || !(mode === 'single' ? stepKey === SINGLE_SESSION_KEY : steps.some((s) => s.key === stepKey))) return null;
-  return { token: o.token, stepKey, on: o.on, startedAt: o.startedAt, annotation: o.annotation === true };
+  const open: ThrowingOpen = { token: o.token, stepKey, on: o.on, startedAt: o.startedAt, annotation: o.annotation === true };
+  if (o.guided !== true) return open;
+  /* 모양이 아닌 cursor 는 처음 칸으로 — 앞으로 건너뛰게 두지 않는다 */
+  const total = cuesOf(program, variant, open).length;
+  const cursor = Number.isInteger(o.cursor) && (o.cursor as number) >= 0 && (o.cursor as number) < total ? (o.cursor as number) : 0;
+  return { ...open, guided: true, cursor };
 }
 
 function readRun(raw: unknown): ThrowingRun | null {
@@ -121,7 +140,9 @@ function readRun(raw: unknown): ThrowingRun | null {
   const anchor = program.mode === 'starter' ? (isDayKey(r.anchor) ? r.anchor : null) : null;
   if (program.mode === 'starter' && !anchor) return null;
   const phase = program.mode === 'phases' && Number.isInteger(r.phase) && (r.phase as number) >= 0 && (r.phase as number) < steps.length ? (r.phase as number) : 0;
-  return { id: r.id, programId: program.id, variant, startedOn: r.startedOn, anchor, phase, open: readOpen(r.open, steps, program.mode) };
+  const velo = program.id === VELO_PROGRAM_ID ? readVeloRun(r.velo) : null;
+  if (velo) return { id: r.id, programId: program.id, variant, startedOn: r.startedOn, anchor: null, phase: 0, open: null, velo };
+  return { id: r.id, programId: program.id, variant, startedOn: r.startedOn, anchor, phase, open: readOpen(r.open, program, variant, steps) };
 }
 
 function readEntry(raw: unknown): ThrowingEntry | null {
@@ -242,9 +263,16 @@ function scheduledStep(program: ThrowingProgram, run: ThrowingRun, today: string
   return null;
 }
 
-function stepFor(program: ThrowingProgram, run: ThrowingRun, key: string): ThrowingStep | null {
+function stepOfKey(program: ThrowingProgram, variant: string | null, key: string): ThrowingStep | null {
   if (program.mode === 'single') return key === SINGLE_SESSION_KEY ? singleStep(program) : null;
-  return stepsOf(program, run.variant).find((s) => s.key === key) ?? null;
+  return stepsOf(program, variant).find((s) => s.key === key) ?? null;
+}
+const stepFor = (program: ThrowingProgram, run: ThrowingRun, key: string) => stepOfKey(program, run.variant, key);
+
+/** 연 세션의 안내 순서(lib/mechanics/throwing-guide.ts) — 연 때의 칸 · 기록만 여부로 정해진다 */
+function cuesOf(program: ThrowingProgram, variant: string | null, open: Pick<ThrowingOpen, 'stepKey' | 'annotation'>): ThrowingCue[] {
+  const step = stepOfKey(program, variant, open.stepKey);
+  return step ? guideCues(program, variant, step, { annotation: open.annotation }) : [];
 }
 
 /** 이 칸을 오늘 열 수 없는 까닭 — 없으면 null */
@@ -278,7 +306,8 @@ const summaryOf = (s: ThrowingState, run: ThrowingRun, endedOn: string, reason: 
   startedOn: run.startedOn,
   endedOn,
   reason,
-  sessions: s.history.filter((e) => e.runId === run.id).length,
+  /* 16주 일정은 지난 기록에 최근 날만 남기므로 그 run 의 닫힌 날로 센다 */
+  sessions: run.velo ? veloSessions(run.velo) : s.history.filter((e) => e.runId === run.id).length,
 });
 const withSummary = (s: ThrowingState, summary: ThrowingRunSummary) => [...s.runs.filter((r) => r.id !== summary.id), summary].slice(-THROWING_RUNS_KEEP);
 
@@ -294,16 +323,23 @@ export type StartInput = {
   expectedRunId: string | null;
   today: string;
   age: number | null;
+  /** VELO-16W-01 — 비시즌 구속 훈련을 새 16주 일정으로 시작(새 앱만 보낸다). 없으면 예전 단계 방식 */
+  velo?: VeloStartInput | null;
+  /** 진행 중인 새 일정을 바꿀 때 열린 날을 부분 기록으로 닫는 데 쓴다 */
+  now?: string;
+  hand?: VeloHand;
+  logIdOf?: (runId: string, n: number) => string;
 };
 
 /** 시작 — 다른 프로그램이 진행 중이면 그 id 를 확인받아 바꾼다(지난 완료 기록은 그대로) */
-export function startPlan(state: ThrowingState, i: StartInput): { state: ThrowingState; already?: true } | Err {
+export function startPlan(state: ThrowingState, i: StartInput): { state: ThrowingState; already?: true; logs?: VeloLogEffect[] } | Err {
   const program = throwingProgram(i.programId);
   if (!program) return fail('알 수 없는 프로그램입니다.');
   if (!isThrowingId(i.runId)) return fail('앱을 업데이트한 뒤 다시 시작해 주십시오.');
   const variant = i.variant ?? null;
+  if (i.velo && program.id !== VELO_PROGRAM_ID) return fail('16주 일정은 비시즌 구속 훈련에서만 시작합니다.');
   if (state.run?.id === i.runId) {
-    return state.run.programId === program.id && state.run.variant === variant ? { state, already: true } : fail(STALE, 'stale');
+    return state.run.programId === program.id && state.run.variant === variant && !!state.run.velo === !!i.velo ? { state, already: true } : fail(STALE, 'stale');
   }
   const closed = state.runs.find((summary) => summary.id === i.runId);
   if (closed) return closed.programId === program.id && closed.variant === variant ? { state, already: true } : fail(STALE, 'stale');
@@ -324,16 +360,57 @@ export function startPlan(state: ThrowingState, i: StartInput): { state: Throwin
     if (aErr) return fail(aErr);
     anchor = i.anchor;
   }
-  const next = clone(state);
-  if (state.run) next.runs = withSummary(state, summaryOf(state, state.run, i.today, 'replaced'));
-  next.run = { id: i.runId, programId: program.id, variant, startedOn: i.today, anchor, phase: 0, open: null };
-  return { state: next };
+  let velo: VeloRun | null = null;
+  if (i.velo) {
+    const v = newVeloRun(i.velo, { today: i.today, now: i.now ?? `${i.today}T00:00:00.000Z` });
+    if ('error' in v) return v;
+    velo = v;
+  }
+  /* 진행 중인 새 일정을 바꾸면 — 오늘 연 훈련 · 강도 없는 투구가 남아 있으면 먼저 정리하게 하고, 지난날 열린 날은 부분 기록으로 닫는다
+     (투구 기록 할 일은 부르는 쪽이 쓴다) */
+  const previous = state.run;
+  if (previous?.velo) {
+    const left = veloUnresolved(previous.velo, i.today);
+    if (left) return fail(left, 'order');
+  }
+  const closedVelo =
+    previous?.velo && i.now
+      ? veloCloseOpen(state, { now: i.now, hand: i.hand ?? null, logIdOf: i.logIdOf ? (n) => i.logIdOf!(previous.id, n) : undefined })
+      : { state, logs: [] as VeloLogEffect[] };
+  const base = closedVelo.state;
+  const next = clone(base);
+  if (base.run) next.runs = withSummary(base, summaryOf(base, base.run, i.today, 'replaced'));
+  next.run = { id: i.runId, programId: program.id, variant, startedOn: i.today, anchor, phase: 0, open: null, ...(velo ? { velo } : {}) };
+  return { state: next, ...(closedVelo.logs.length ? { logs: closedVelo.logs } : {}) };
 }
+
+/** VELO-16W-01 — 16주 일정을 마친다(16주가 지났거나 마지막 날을 기록한 뒤). 열린 날은 먼저 부분 기록으로 닫는다 */
+export function finishVeloRun(
+  state: ThrowingState,
+  i: { runId: string; today: string; now: string; canFinish: boolean; hand: VeloHand; logIdOf?: (n: number) => string }
+): { state: ThrowingState; logs: VeloLogEffect[] } | Err {
+  const run = state.run;
+  /* 이미 마친 같은 run(응답을 잃은 재시도) — 바꾸지 않고 성공으로(startPlan 의 닫힌 run 처리와 같다) */
+  if (run?.id !== i.runId && state.runs.some((r) => r.id === i.runId && r.reason === 'finished')) return { state, logs: [] };
+  if (!run || run.id !== i.runId || !run.velo) return fail(STALE, 'stale');
+  if (!i.canFinish) return fail('16주 일정이 끝난 뒤 마칠 수 있습니다.\n중간에 그만두려면 다른 프로그램으로 바꿉니다.');
+  const left = veloUnresolved(run.velo, i.today);
+  if (left) return fail(left, 'order');
+  const closed = veloCloseOpen(state, { now: i.now, hand: i.hand, logIdOf: i.logIdOf });
+  const next = clone(closed.state);
+  next.runs = withSummary(closed.state, summaryOf(closed.state, closed.state.run!, i.today, 'finished'));
+  next.run = null;
+  return { state: next, logs: closed.logs };
+}
+
+/** 새 일정 run 에 예전 세션 동작이 오면 — 예전 앱이다 */
+export const VELO_LEGACY_BLOCK = '새 16주 일정으로 시작한 프로그램입니다.\n앱을 업데이트한 뒤 이어 가 주십시오.';
 
 /** 선발 — 지난 등판일을 다시 정한다(실제 등판이 바뀐 날) */
 export function setAnchor(state: ThrowingState, i: { runId: string; anchor: string; today: string }): { state: ThrowingState } | Err {
   const run = state.run;
   if (!run || run.id !== i.runId) return fail(STALE, 'stale');
+  if (run.velo) return fail(VELO_LEGACY_BLOCK, 'gate');
   if (throwingProgram(run.programId)!.mode !== 'starter') return fail('등판일을 쓰지 않는 프로그램입니다.');
   const aErr = anchorError(i.anchor, i.today);
   if (aErr) return fail(aErr);
@@ -351,12 +428,15 @@ export type OpenInput = {
   now: string;
   age: number | null;
   fold: ThrowingFold;
+  /** R6 앱 — 단계 안내로 연다(첫 칸부터). 없으면 예전처럼 안내 없이 */
+  guided?: boolean;
 };
 
 /** 세션 시작 — 오늘 할 칸만(불펜은 다섯 상황 중 하나). 같은 토큰은 같은 결과 */
 export function openSession(state: ThrowingState, i: OpenInput): { state: ThrowingState; open: ThrowingOpen } | Err {
   const run = state.run;
   if (!run || run.id !== i.runId) return fail(STALE, 'stale');
+  if (run.velo) return fail(VELO_LEGACY_BLOCK, 'gate');
   if (!isThrowingId(i.token)) return fail('앱을 업데이트한 뒤 다시 시작해 주십시오.');
   if (run.open?.token === i.token) return run.open.on === i.today ? { state, open: run.open } : fail('일정이 바뀌었습니다.\n화면을 다시 열어 주십시오.', 'stale');
   if (state.history.some((e) => e.id === i.token)) return fail('이미 완료 기록이 있습니다.', 'stale');
@@ -373,7 +453,14 @@ export function openSession(state: ThrowingState, i: OpenInput): { state: Throwi
   }
   const block = blockOf(state, program, run, step, i);
   if (block) return block;
-  const open: ThrowingOpen = { token: i.token, stepKey: step.key, on: i.today, startedAt: i.now, annotation: step.load === 'none' && !!i.fold };
+  const open: ThrowingOpen = {
+    token: i.token,
+    stepKey: step.key,
+    on: i.today,
+    startedAt: i.now,
+    annotation: step.load === 'none' && !!i.fold,
+    ...(i.guided ? { guided: true as const, cursor: 0 } : {}),
+  };
   const next = clone(state);
   next.run = { ...run, open };
   return { state: next, open };
@@ -382,17 +469,27 @@ export function openSession(state: ThrowingState, i: OpenInput): { state: Throwi
 /** 완료 기록 — 연 세션의 토큰으로, 연 날에만. 같은 토큰을 다시 보내면 이미 남긴 기록을 돌려준다 */
 export function completeSession(
   state: ThrowingState,
-  i: { runId: string; token: string; today: string; now: string }
+  i: { runId: string; token: string; today: string; now: string; cursor?: number; age?: number | null; fold?: ThrowingFold }
 ): { state: ThrowingState; entry: ThrowingEntry; already: boolean } | Err {
   const done = state.history.find((e) => e.id === i.token);
   if (done) return done.runId === i.runId ? { state, entry: done, already: true } : fail(STALE, 'stale');
   const run = state.run;
   if (!run || run.id !== i.runId) return fail(STALE, 'stale');
+  if (run.velo) return fail(VELO_LEGACY_BLOCK, 'gate');
   const open = run.open;
   if (!open || open.token !== i.token) return fail('시작한 세션이 없습니다.\n화면을 다시 열어 주십시오.', 'stale');
-  if (open.on !== i.today)
-    return fail(`${open.on === addDays(i.today, -1) ? '어제' : '지난날'} 시작한 세션이라 기록할 수 없습니다.\n오늘 다시 시작해 주십시오.`, 'stale');
+  if (open.on !== i.today) return fail(pastOpen(open.on, i.today, '기록할'), 'stale');
   const program = throwingProgram(run.programId)!;
+  /* 단계 안내 세션은 마지막 칸에서만 완료한다(화면이 본 칸이 다르면 다시 읽게) */
+  if (open.guided) {
+    if (i.cursor != null && i.cursor !== open.cursor) return fail(ORDER_CHANGED, 'stale');
+    if (open.cursor !== cuesOf(program, run.variant, open).length - 1) return fail('남은 순서를 먼저 진행합니다.', 'order');
+    if (i.cursor == null) return fail(ORDER_CHANGED, 'stale');
+    if (i.age !== undefined) {
+      const gate = ageGate(program, run.variant, i.age);
+      if (gate) return fail(gate, 'gate');
+    }
+  }
   const step = stepFor(program, run, open.stepKey)!;
   const entry: ThrowingEntry = {
     id: open.token,
@@ -404,7 +501,7 @@ export function completeSession(
     load: step.load,
     on: i.today,
     completedAt: i.now,
-    annotation: open.annotation,
+    annotation: open.annotation || (step.load === 'none' && !!i.fold),
   };
   const next = clone(state);
   next.history = [...state.history, entry].slice(-THROWING_HISTORY_KEEP);
@@ -416,10 +513,49 @@ export function completeSession(
   return { state: next, entry, already: false };
 }
 
+export type AdvanceInput = {
+  runId: string;
+  token: string;
+  /** 넘어갈 칸 — 화면이 본 칸 + 1. 이미 그 칸이면(응답을 잃은 재시도) 그대로 돌려준다 */
+  to: number;
+  today: string;
+  age: number | null;
+  fold: ThrowingFold;
+};
+
+/**
+ * 단계 안내의 다음 칸 — 한 칸씩만(건너뛰기 · 뒤로 · 늦은 화면은 막는다). 넘길 때마다 나이 관문을 다시 보고,
+ * 접는 날이 된 뒤에는 던지는 칸으로 넘어가지 않는다(이미 던진 칸을 떠나 확인 칸으로 가는 것은 된다). 완료는 completeSession 이 따로 한다.
+ */
+export function advanceCue(state: ThrowingState, i: AdvanceInput): { state: ThrowingState; cursor: number; already?: true } | Err {
+  const run = state.run;
+  if (!run || run.id !== i.runId) return fail(STALE, 'stale');
+  if (run.velo) return fail(VELO_LEGACY_BLOCK, 'gate');
+  const open = run.open;
+  if (!open || open.token !== i.token) {
+    if (state.history.some((e) => e.id === i.token)) return fail('이미 완료 기록이 있습니다.', 'stale');
+    return fail('시작한 세션이 없습니다.\n화면을 다시 열어 주십시오.', 'stale');
+  }
+  if (open.on !== i.today) return fail(pastOpen(open.on, i.today, '이어갈'), 'stale');
+  if (!open.guided || open.cursor == null) return fail(ORDER_CHANGED, 'stale');
+  if (!Number.isInteger(i.to)) return fail(ORDER_CHANGED, 'stale');
+  if (i.to === open.cursor) return { state, cursor: open.cursor, already: true };
+  const program = throwingProgram(run.programId)!;
+  const cues = cuesOf(program, run.variant, open);
+  if (i.to !== open.cursor + 1 || i.to >= cues.length) return fail(ORDER_CHANGED, 'stale');
+  const gate = ageGate(program, run.variant, i.age);
+  if (gate) return fail(gate, 'gate');
+  if (cues[i.to].throwing && i.fold) return fail(`${i.fold.reason}\n${FOLD_STOP}`, 'fold');
+  const next = clone(state);
+  next.run = { ...run, open: { ...open, cursor: i.to } };
+  return { state: next, cursor: i.to };
+}
+
 /** 단계를 끝냈다고 직접 정한다 — 이 단계의 세션이 하나 이상 있어야 한다. 마지막 단계면 프로그램을 마친다 */
 export function advancePhase(state: ThrowingState, i: { runId: string; phase: number; today: string }): { state: ThrowingState } | Err {
   const run = state.run;
   if (!run || run.id !== i.runId) return fail(STALE, 'stale');
+  if (run.velo) return fail(VELO_LEGACY_BLOCK, 'gate');
   const program = throwingProgram(run.programId)!;
   if (program.mode !== 'phases') return fail('단계를 나누지 않는 프로그램입니다.');
   if (run.phase !== i.phase) return fail('단계가 바뀌었습니다.\n화면을 다시 열어 주십시오.', 'stale');
@@ -452,8 +588,41 @@ export type ThrowingStepView = {
   doneDates: string[];
 };
 export type ThrowingInstruction = { when: string; title: string; body: string };
-export type ThrowingTodayView = { stepKey: string; when: string; title: string; body: string; load: ThrowingLoad; instructions: ThrowingInstruction[] };
-export type ThrowingSessionView = ThrowingTodayView & { token: string; startedAt: string; annotation: boolean };
+export type ThrowingTodayView = {
+  stepKey: string;
+  when: string;
+  title: string;
+  body: string;
+  load: ThrowingLoad;
+  instructions: ThrowingInstruction[];
+  /** R6 — 시작하면 진행할 안내 순서(막힌 날은 빈 목록) */
+  cues: ThrowingCue[];
+};
+/** R6 — 단계 안내로 연 세션의 지금 칸 */
+export type ThrowingGuideView = {
+  cursor: number;
+  total: number;
+  cues: ThrowingCue[];
+  current: ThrowingCue;
+  next: ThrowingCue | null;
+  isLast: boolean;
+  /** 다음 칸으로 넘어갈 수 없는 까닭(접는 날 · 나이) — 없으면 null */
+  blocked: string | null;
+};
+export type ThrowingSessionView = ThrowingTodayView & { token: string; startedAt: string; annotation: boolean; guide: ThrowingGuideView | null };
+/** R6 — 오늘 기록을 남긴 뒤 다음에 할 일 */
+export type ThrowingNextView = {
+  kind: 'training' | 'situation';
+  /** 다음에 할 수 있는 날 */
+  date: string;
+  when: string | null;
+  title: string;
+  body: string;
+  /** 단계 방식 · 회복일 규칙 때문에 내일은 쉬는 날 */
+  rest: boolean;
+  /** 단계 방식에서 직접 정할 것(단계 끝내기 · 프로그램 마치기) */
+  decision: string | null;
+};
 export type ThrowingActiveView = {
   runId: string;
   programId: string;
@@ -469,6 +638,8 @@ export type ThrowingActiveView = {
   situations: (ThrowingStepView & { blocked: string | null })[];
   open: ThrowingSessionView | null;
   doneToday: ThrowingEntry | null;
+  /** R6 — 오늘 기록 뒤 다음 할 일(기록 전이면 null) */
+  next: ThrowingNextView | null;
   blocked: string | null;
   note: string | null;
   phase: { index: number; total: number; sessions: number; canFinish: boolean; isLast: boolean } | null;
@@ -488,21 +659,129 @@ export type ThrowingPlanView = {
 const instructionsOf = (program: ThrowingProgram, step: ThrowingStep): ThrowingInstruction[] =>
   program.mode === 'single' && step.key === SINGLE_SESSION_KEY ? program.steps.map((s) => ({ when: s.when, title: s.title, body: s.body })) : [];
 const RECORD_ONLY = '오늘은 추가 투구 없이 실제 등판이나 회복만 기록합니다.';
-const todayViewOf = (program: ThrowingProgram, step: ThrowingStep, recordOnly = false): ThrowingTodayView => ({
+const todayViewOf = (program: ThrowingProgram, step: ThrowingStep, recordOnly = false, cues: ThrowingCue[] = []): ThrowingTodayView => ({
   stepKey: step.key,
   when: step.when,
   title: step.title,
   body: recordOnly ? RECORD_ONLY : step.body,
   load: step.load,
   instructions: recordOnly ? [] : instructionsOf(program, step),
+  cues,
 });
+
+/** 단계 안내로 연 세션의 지금 칸 — 접는 날에는 던지는 칸으로 넘어가지 못한다고 알리고, 회복 칸은 기록만 */
+function guideViewOf(program: ThrowingProgram, run: ThrowingRun, open: ThrowingOpen, step: ThrowingStep, { age, fold }: { age: number | null; fold: ThrowingFold }): ThrowingGuideView {
+  const raw = cuesOf(program, run.variant, open);
+  const gate = ageGate(program, run.variant, age);
+  const cursor = Math.min(open.cursor ?? 0, raw.length - 1);
+  // 제한 중에는 원래 순서를 유지하되 투구 지시 대신 제한 안내를 보냅니다.
+  const cues = raw.map((cue, index) => {
+    if (gate || (fold && cue.throwing)) {
+      return { ...cue, when: null, title: '훈련 중단', body: gate ?? FOLD_STOP, throwing: index > cursor && cue.throwing };
+    }
+    if (fold && step.load === 'none') return { ...cue, body: RECORD_ONLY_CUE };
+    return cue;
+  });
+  const next = cues[cursor + 1] ?? null;
+  return {
+    cursor,
+    total: cues.length,
+    cues,
+    current: cues[cursor],
+    next,
+    isLast: !next,
+    blocked: gate ?? (next?.throwing && fold ? `${fold.reason}\n${FOLD_STOP}` : null),
+  };
+}
+
+/** 오늘 기록을 남긴 뒤 다음 할 일 — 날짜는 서버 규칙(선발 순환 · 회복일 · 단계 주 구간)으로만 셈한다 */
+function nextViewOf(state: ThrowingState, program: ThrowingProgram, run: ThrowingRun, done: ThrowingEntry, today: string): ThrowingNextView | null {
+  const tomorrow = addDays(today, 1);
+  const steps = stepsOf(program, run.variant);
+  if (program.mode === 'daily')
+    return { kind: 'situation', date: tomorrow, when: null, title: '내일 상황 선택', body: '내일 상황에 맞는 항목 하나를 선택합니다.', rest: false, decision: null };
+  if (program.mode === 'starter') {
+    const { index } = starterDay(run, steps, tomorrow);
+    const step = index == null ? null : steps[index];
+    return step ? { kind: 'training', date: tomorrow, when: step.when, title: step.title, body: step.body, rest: false, decision: null } : null;
+  }
+  if (program.mode !== 'phases') return null;
+  const step = steps[run.phase];
+  if (!step) return null;
+  const rest = done.load === 'arm' && restBetweenOf(program, run.variant);
+  let date = addDays(today, rest ? 2 : 1);
+  if (step.weeks) {
+    const firstDay = addDays(run.startedOn, (step.weeks[0] - 1) * 7);
+    if (firstDay > date) date = firstDay;
+  }
+  const sessions = state.history.filter((e) => e.runId === run.id && e.stepKey === step.key).length;
+  const isLast = run.phase === steps.length - 1;
+  return {
+    kind: 'training',
+    date,
+    when: step.when,
+    title: step.title,
+    body: rest ? '내일은 회복일입니다.' : step.body,
+    rest,
+    decision: sessions > 0 ? `이 단계를 모두 마쳤다면 ${isLast ? '프로그램 마치기' : '단계 끝내기'}를 선택합니다.` : null,
+  };
+}
+
+/** 이 프로그램을 가장 최근에 끝까지 마쳤다 — 진행 중이 아니고 가장 최근 기록이 마침일 때(다시 시작은 따로 누른다) */
+export function finishedRunOf(view: Pick<ThrowingPlanView, 'active' | 'runs'>, programId: string) {
+  if (view.active?.programId === programId) return null;
+  const last = view.runs.find((r) => r.programId === programId);
+  return last?.reason === 'finished' ? last : null;
+}
 const variantLabelOf = (programId: string, variant: string | null) => {
   const p = throwingProgram(programId);
   return p && variant ? (exactVariant(p, variant)?.label ?? null) : null;
 };
 const weekRange = (startedOn: string, w: readonly [number, number]) => ({ from: addDays(startedOn, (w[0] - 1) * 7), to: addDays(startedOn, w[1] * 7 - 1) });
 
+/**
+ * 새 16주 일정 run 을 예전 앱이 읽을 때 — 같은 모양으로 '업데이트 후 이어 가기'만 보인다(세션 버튼 없음).
+ * 새 앱은 이 칸 대신 mechanics.loadVelocityPlan 을 읽는다.
+ */
+function veloLegacyView(state: ThrowingState, run: ThrowingRun, today: string): ThrowingActiveView {
+  const program = throwingProgram(run.programId)!;
+  const startOn = run.velo!.startOn;
+  const week = Math.floor(daysBetween(startOn, today) / 7) + 1;
+  const schedule: ThrowingStepView[] = stepsOf(program, run.variant).map((s) => ({
+    key: s.key,
+    when: s.when,
+    title: s.title,
+    body: s.body,
+    load: s.load,
+    date: null,
+    range: s.weeks ? weekRange(startOn, s.weeks) : null,
+    status: !s.weeks || week < s.weeks[0] ? 'upcoming' : week > s.weeks[1] ? 'finished' : 'current',
+    doneDates: [],
+  }));
+  return {
+    runId: run.id,
+    programId: program.id,
+    name: program.name,
+    mode: program.mode,
+    variant: run.variant,
+    variantLabel: null,
+    startedOn: run.startedOn,
+    anchor: null,
+    expected: { from: addDays(startOn, 111), to: addDays(startOn, 111) },
+    schedule,
+    today: null,
+    situations: [],
+    open: null,
+    doneToday: state.history.find((e) => e.runId === run.id && e.on === today) ?? null,
+    next: null,
+    blocked: VELO_LEGACY_BLOCK,
+    note: VELO_LEGACY_BLOCK,
+    phase: null,
+  };
+}
+
 function activeView(state: ThrowingState, run: ThrowingRun, { today, age, fold }: { today: string; age: number | null; fold: ThrowingFold }): ThrowingActiveView {
+  if (run.velo) return veloLegacyView(state, run, today);
   const program = throwingProgram(run.programId)!;
   const steps = stepsOf(program, run.variant);
   const mine = state.history.filter((e) => e.runId === run.id);
@@ -543,12 +822,15 @@ function activeView(state: ThrowingState, run: ThrowingRun, { today, age, fold }
   const openStep = open ? stepFor(program, run, open.stepKey) : null;
   const ctx = { today, age, fold };
   const block = step && !open && !doneToday ? blockOf(state, program, run, step, ctx) : null;
+  const ageBlock = open ? ageGate(program, run.variant, age) : null;
   const openNeedsRest = !!openStep && openStep.load === 'arm' && !!fold;
-  if (openNeedsRest) note = '오늘은 추가로 던지지 않습니다.\n이 세션을 이미 끝낸 경우에만 완료를 기록합니다.';
+  /* 단계 안내 세션은 마지막 칸에서만 완료하니 완료를 약속하지 않는다 */
+  if (openNeedsRest)
+    note = open?.guided ? '오늘은 추가로 던지지 않습니다.\n이미 진행한 순서까지만 이어갑니다.' : '오늘은 추가로 던지지 않습니다.\n이 세션을 이미 끝낸 경우에만 완료를 기록합니다.';
   if (step && !block && !open && !doneToday && fold && step.load === 'none') note = '오늘은 추가 투구 없이 기록만 남깁니다.';
   // 진행이 제한된 날에는 오늘 카드와 일정에서 서로 다른 동작을 안내하지 않습니다.
   const restrictedBody = (load: ThrowingLoad) => load === 'none' ? RECORD_ONLY : '오늘은 투구 훈련을 진행하지 않습니다.';
-  const limited = !!fold || !!block || !!open?.annotation;
+  const limited = !!fold || !!block || !!open?.annotation || !!ageBlock;
   if (limited) {
     schedule = schedule.map((row) =>
       row.date === today || row.status === 'current' || row.status === 'option'
@@ -586,18 +868,25 @@ function activeView(state: ThrowingState, run: ThrowingRun, { today, age, fold }
     expected: weeks ? { from: addDays(run.startedOn, weeks[0] * 7 - 1), to: addDays(run.startedOn, weeks[1] * 7 - 1) } : null,
     schedule,
     today: step ? {
-      ...todayViewOf(program, step, limited),
-      ...(limited ? { body: restrictedBody(step.load) } : {}),
+      ...todayViewOf(
+        program,
+        step,
+        limited || !!doneToday,
+        doneToday || block || ageBlock || (step.load === 'arm' && fold) ? [] : guideCues(program, run.variant, step, { annotation: step.load === 'none' && !!fold })
+      ),
+      ...(doneToday ? { body: '오늘 기록을 마쳤습니다.' } : limited ? { body: restrictedBody(step.load) } : {}),
     } : null,
     situations,
     open: open && openStep ? {
-      ...todayViewOf(program, openStep, open.annotation || openNeedsRest || (openStep.load === 'none' && !!fold)),
-      ...(openNeedsRest ? { body: note! } : {}),
+      ...todayViewOf(program, openStep, open.annotation || !!ageBlock || openNeedsRest || (openStep.load === 'none' && !!fold)),
+      ...(ageBlock ? { body: ageBlock } : openNeedsRest ? { body: note! } : {}),
       token: open.token,
       startedAt: open.startedAt,
-      annotation: open.annotation,
+      annotation: open.annotation || (openStep.load === 'none' && !!fold),
+      guide: open.guided ? guideViewOf(program, run, open, openStep, ctx) : null,
     } : null,
     doneToday,
+    next: doneToday && !open && doneToday.runId === run.id ? nextViewOf(state, program, run, doneToday, today) : null,
     blocked: block?.error ?? null,
     note,
     phase,

@@ -8,7 +8,7 @@
  *   ?level=…         수준 미리보기 — 시작은 투구 레슨(/training-mechanics)의 수준 고르기
  * 모르는 id · level 은 전체 목록. 사실 · 일정은 실제 목록에서만 읽는다(지어낸 수치 없음).
  */
-import { MECHANICS_LEVELS, SESSIONS_PER_LEVEL, isLevelKey, levelSession, mechanicsLevel, type MechanicsLevel } from '@/lib/mechanics/levels';
+import { MECHANICS_LEVELS, SESSIONS_PER_LEVEL, isLevelKey, levelSession, mechanicsLevel, type LevelKey, type MechanicsLevel } from '@/lib/mechanics/levels';
 import {
   THROWING_CATEGORIES,
   THROWING_PATH,
@@ -38,6 +38,23 @@ export function programRoute(params: { id?: unknown; level?: unknown; view?: unk
 export const programPreviewHref = (id: string, from?: 'all') => `${THROWING_PATH}?id=${encodeURIComponent(id)}${from ? `&from=${from}` : ''}`;
 export const programPlanHref = (id: string, from?: 'all') => `${THROWING_PATH}?id=${encodeURIComponent(id)}&view=plan${from ? `&from=${from}` : ''}`;
 export const levelPreviewHref = (key: string, from?: 'all') => `${THROWING_PATH}?level=${encodeURIComponent(key)}${from ? `&from=${from}` : ''}`;
+
+/**
+ * 수준 카드의 선택을 투구 레슨(/training-mechanics)에 넘긴다(R6) — 그 화면이 기존 난이도 고르기 · 바꾸기 창을 그 수준으로 연다.
+ * 넘기기만 하고 쓰지 않는다. 등록 · 바꾸기는 그 창의 단추를 직접 누를 때만.
+ */
+export const levelLessonHref = (key: string) => `/training-mechanics?level=${encodeURIComponent(key)}`;
+/** 주소의 level 값을 믿지 않는다 — 수준 key 만 */
+export const lessonLevelParam = (x: unknown): LevelKey | null => (isLevelKey(x) ? x : null);
+/**
+ * 고른 수준(want)과 지금 수준(current)으로 무엇을 보일지 — pick 처음 고르기 창(그 수준 선택된 채) · resume 같은 수준이라 지금 연습 그대로 ·
+ * change 기존 난이도 변경 창(바꾸기 확인은 그 창이 한다). 진행 · 3D 처방을 저절로 바꾸지 않는다.
+ */
+export function levelHandoff(want: LevelKey | null, current: LevelKey | null): 'pick' | 'resume' | 'change' | null {
+  if (!want) return null;
+  if (!current) return 'pick';
+  return want === current ? 'resume' : 'change';
+}
 
 const levelOf = (key: string) => (isLevelKey(key) ? mechanicsLevel(key) : null);
 
