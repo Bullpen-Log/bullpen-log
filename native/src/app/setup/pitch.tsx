@@ -85,7 +85,7 @@ function Wizard({ name, age, done, initial }: Extract<Loaded, { ok: true }>) {
     const bad = checkPitchStep(step, a);
     if (bad) return setProblem(bad);
     setProblem(null);
-    setIndex((i) => Math.min(last, i + 1));
+    setIndex(Math.min(last, index + 1));
   };
   const save = async () => {
     for (const key of steps) {
@@ -133,13 +133,14 @@ function Wizard({ name, age, done, initial }: Extract<Loaded, { ok: true }>) {
 
   return (
     <StepFrame
+      step={index}
       progress={(index + 1) / steps.length}
       counter={`${index + 1} / ${steps.length}`}
       title={heading.title}
       desc={heading.desc}
       problem={problem?.error ?? null}
       /* 처음 온 사람은 투구 탭이 잠겨 있어 /videos 가 다시 여기로 보낸다 — 홈으로(웹과 같다) */
-      back={index === 0 ? { label: done ? '그만두기' : '홈으로', onPress: () => leaveTo(done ? '/videos' : '/today') } : { label: '이전', onPress: () => (setProblem(null), setIndex((i) => i - 1)), disabled: saving }}
+      back={index === 0 ? { label: done ? '그만두기' : '홈으로', onPress: () => leaveTo(done ? '/videos' : '/today') } : { label: '이전', onPress: () => (setProblem(null), setIndex(index - 1)), disabled: saving }}
       next={index < last ? { label: '다음', onPress: next } : { label: saving ? '저장하는 중…' : done ? '저장하기' : '시작하기', onPress: () => void save(), disabled: saving }}
       c={c}
     >

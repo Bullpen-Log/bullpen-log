@@ -573,7 +573,7 @@ export function RecordsTab({
         <PastWorkoutSheet key={pastFor} date={pastFor} c={c}
           onClose={() => setPastFor(null)}
           onSaved={onPastSaved}
-          onSetup={() => { setPastFor(null); pushOpen('/setup/training' as Href); }}
+          onSetup={() => { setPastFor(null); pushOpen({ pathname: '/setup/training', params: { from: 'records' } } as Href); }}
         />
       ) : null}
     </View>

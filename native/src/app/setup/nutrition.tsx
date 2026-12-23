@@ -202,6 +202,7 @@ function Wizard({ today, name, age, sex, heightCm: savedHeight, weightKg: savedW
 
   return (
     <StepFrame
+      step={index}
       progress={(index + 1) / visible.length}
       counter={`${index + 1} / ${visible.length}`}
       title={heading.title}

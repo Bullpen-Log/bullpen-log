@@ -1,3 +1,4 @@
+import { StepBack } from '~/shell/step-back';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode } from 'react';
@@ -12,6 +13,7 @@ import { DockRowSlot } from '~/coach/dock-room';
  * 제목 · 설명, 가운데 한 질문, 아래 [이전 | 다음]. 한 화면에 한 질문(웹과 같은 규칙).
  */
 export function StepFrame({
+  step,
   progress,
   counter,
   title,
@@ -22,6 +24,7 @@ export function StepFrame({
   children,
   c,
 }: {
+  step: number;
   progress: number;
   counter: string;
   title: string;
@@ -33,7 +36,7 @@ export function StepFrame({
   c: Palette;
 }) {
   const inset = useSafeAreaInsets();
-  return (
+  const content = (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1, backgroundColor: c.page }}>
       <View style={{ paddingTop: inset.top + 12, paddingHorizontal: 20, gap: 8 }}>
         <View style={[st.track, { backgroundColor: c.chip }]}>
@@ -73,6 +76,7 @@ export function StepFrame({
       </View>
     </KeyboardAvoidingView>
   );
+  return <StepBack step={step} onBack={back.onPress} disabled={back.disabled}>{content}</StepBack>;
 }
 
 /** 고르는 칩 묶음 — 하나만(웹 components/onboarding/choices.tsx Chips). 막힌 칸이면 빨간 테두리 */

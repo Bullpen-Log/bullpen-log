@@ -1,3 +1,4 @@
+import { StepBack } from '~/shell/step-back';
 import { showAppAlert } from '~/shell/app-dialog';
 import { ActionButton } from '~/shell/action-button';
 import { LabGalleryPicker } from '~/lab/gallery-picker';
@@ -288,7 +289,7 @@ function Flow({ heightCm, defaultHand, isAdmin, c }: { heightCm: number | null; 
             ? '키를 확인해 주세요.'
             : null
         : null;
-  return (
+  const content = (
     <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
       {galleryView ? <LabGalleryPicker view={galleryView} onClose={() => setGalleryView(null)} onPick={(path) => { const view = galleryView; setGalleryView(null); void up.pick(view, path); }} /> : null}
       <Head
@@ -369,6 +370,7 @@ function Flow({ heightCm, defaultHand, isAdmin, c }: { heightCm: number | null; 
       </View>
     </KeyboardAvoidingView>
   );
+  return <StepBack step={at} onBack={goBack} disabled={galleryView != null}>{content}</StepBack>;
 }
 
 const sentSummary = (p: LabPicked | undefined) =>

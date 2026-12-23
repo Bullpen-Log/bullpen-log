@@ -129,6 +129,7 @@ export default function CoachStartScreen() {
 
   const frame = (title: string, desc: string | undefined, nextBtn: { label: string; onPress: () => void; disabled?: boolean }, body: React.ReactNode) => (
     <StepFrame
+      step={at}
       progress={(at + 1) / order.length}
       counter={`${at + 1}/${order.length}`}
       title={title}

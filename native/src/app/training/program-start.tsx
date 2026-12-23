@@ -1,3 +1,4 @@
+import { StepBack } from '~/shell/step-back';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { type Href, router, useLocalSearchParams } from 'expo-router';
@@ -388,7 +389,7 @@ export default function ProgramStartScreen() {
 
   const title = step === 'prepare' || (step === 'review' && scheduledOnly) ? '시작 준비' : step === 'compose' ? '운동 구성 확인' : '최종 확인';
 
-  return (
+  const content = (
     <View style={{ flex: 1, paddingTop: inset.top, backgroundColor: c.page }}>
       <FlowBar title={title} onBack={back} backDisabled={phase === 'checking'} />
       <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets contentContainerStyle={[{ padding: SPACE.side, gap: SPACE.gap, paddingBottom: step === 'prepare' && scheduledOnly ? dockPad : 24 }, READABLE]}>
@@ -696,6 +697,12 @@ export default function ProgramStartScreen() {
         {info?.id ? <HowTo key={info.id} exerciseId={info.id} method={null} inline c={c} /> : null}
       </Sheet>
     </View>
+  );
+  const backStep = step === 'prepare' || phase === 'registering' ? 0 : step === 'compose' ? 1 : 2;
+  return (
+    <StepBack step={backStep} onBack={back} disabled={phase === 'checking' || swap != null || info != null}>
+      {content}
+    </StepBack>
   );
 }
 

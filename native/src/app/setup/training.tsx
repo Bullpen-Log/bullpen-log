@@ -36,7 +36,7 @@ type Loaded =
 
 export default function TrainingSetupScreen() {
   const c = usePalette();
-  const { edit } = useLocalSearchParams<{ edit?: string }>();
+  const { edit, from } = useLocalSearchParams<{ edit?: string; from?: string }>();
   const [data, setData] = useState<Extract<Loaded, { ok: true }> | null>(null);
   const [failed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
@@ -70,10 +70,10 @@ export default function TrainingSetupScreen() {
       </View>
     );
   }
-  return <Wizard {...data} requestedEdit={typeof edit === 'string' ? edit : undefined} />;
+  return <Wizard {...data} fromRecords={from === 'records'} requestedEdit={typeof edit === 'string' ? edit : undefined} />;
 }
 
-function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: Extract<Loaded, { ok: true }> & { requestedEdit?: string }) {
+function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit, fromRecords }: Extract<Loaded, { ok: true }> & { requestedEdit?: string; fromRecords: boolean }) {
   const c = usePalette();
   const fullSteps = visibleTrainingSteps({ askHand, hasWeight: false });
   const editStep = hasSetup && (requestedEdit === 'level' || requestedEdit === 'workoutFreq' || requestedEdit === 'minutes' || (askHand && requestedEdit === 'hand')) ? requestedEdit : null;
@@ -100,7 +100,7 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
     const bad = checkTrainingStep(step, a);
     if (bad) return setProblem(bad);
     setProblem(null);
-    setIndex((i) => Math.min(last, i + 1));
+    setIndex(Math.min(last, index + 1));
   };
   const save = async () => {
     const bad = checkTrainingAnswers(a, { askHand });
@@ -152,10 +152,17 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
     }
   })();
 
+  // Cancelling a setup opened over Records must keep the selected day and filter.
+  const returnToCaller = fromRecords || !!editStep;
+  const exit = () => {
+    if (returnToCaller && router.canGoBack()) return router.back();
+    leaveTo(hasSetup ? '/training' : '/today');
+  };
   const answered = step === 'level' ? !!a.trainingLevel : step === 'workoutFreq' ? !!a.baselineWorkoutFreq : step === 'minutes' ? !!a.dailyWorkoutMinutes : step === 'hand' ? !!a.throwingHand : true;
 
   return (
     <TrainingFrame
+      step={index}
       progress={(index + 1) / steps.length}
       counter={`${index + 1} / ${steps.length}`}
       progressLabel={editStep || hasSetup ? '트레이닝 설정' : '트레이닝 첫 설정'}
@@ -166,8 +173,8 @@ function Wizard({ age, askHand, hasSetup, basicsDone, initial, requestedEdit }: 
       problem={problem?.error ?? null}
       back={
         index === 0
-          ? { label: editStep ? '취소' : hasSetup ? '그만두기' : '홈으로', onPress: () => editStep ? router.back() : leaveTo(hasSetup ? '/training' : '/today'), disabled: saving }
-          : { label: '이전', onPress: () => (setProblem(null), setIndex((i) => i - 1)), disabled: saving }
+          ? { label: returnToCaller ? '취소' : hasSetup ? '그만두기' : '홈으로', onPress: exit, disabled: saving }
+          : { label: '이전', onPress: () => (setProblem(null), setIndex(index - 1)), disabled: saving }
       }
       next={index < last ? { label: '다음', onPress: next, disabled: !answered || saving } : { label: saving ? '저장하는 중…' : editStep || hasSetup ? '설정 저장' : '트레이닝 시작', onPress: () => void save(), disabled: saving }}
     >

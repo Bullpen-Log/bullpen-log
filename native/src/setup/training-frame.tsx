@@ -1,3 +1,4 @@
+import { StepBack } from '~/shell/step-back';
 import { ActionButton } from '~/shell/action-button';
 import * as Haptics from 'expo-haptics';
 import { type ReactNode } from 'react';
@@ -10,6 +11,7 @@ import { Press } from '~/shell/press';
 
 /** 트레이닝 첫 설정과 다시 설정의 같은 질문 틀. */
 export function TrainingFrame({
+  step,
   progress,
   counter,
   progressLabel,
@@ -22,6 +24,7 @@ export function TrainingFrame({
   next,
   children,
 }: {
+  step: number;
   progress: number;
   counter: string;
   progressLabel: string;
@@ -37,7 +40,7 @@ export function TrainingFrame({
   const c = usePalette();
   const inset = useSafeAreaInsets();
   const navy = '#132c50';
-  return (
+  const content = (
     <View style={{ flex: 1, backgroundColor: c.page }}>
       <View style={{ paddingTop: inset.top + 9, paddingHorizontal: 20 }}>
         <View style={st.brandRow}>
@@ -81,6 +84,7 @@ export function TrainingFrame({
       </View>
     </View>
   );
+  return <StepBack step={step} onBack={back.onPress} disabled={back.disabled}>{content}</StepBack>;
 }
 
 /** 각 질문의 선택지는 설명을 포함하는 한 줄 카드다. */
