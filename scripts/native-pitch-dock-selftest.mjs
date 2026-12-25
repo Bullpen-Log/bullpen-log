@@ -121,7 +121,21 @@ const pitchFiles = dir => readdirSync(new URL('../native/src/' + dir, import.met
 const lessonSource = pitchFiles('pitch/lesson').map(read).join('\n');
 assert.ok(!/CoachMark|sinker-prism/.test(lessonSource), 'Lesson must not draw a second S');
 assert.ok(!/coach-chat\.|coach-rpc|thread-store/.test(lessonSource), 'Lesson never talks to the general Coach chat');
-assert.ok(!/autoFocus|\.focus\(\)/.test(lessonSource), 'Lesson never opens the keyboard by itself');
+// A tap on the invitation may focus the one existing input. Mounting the field must not.
+assert.doesNotMatch(lessonSource, /autoFocus/);
+const focusListener = /onLessonFocus\(\(\) => input\.current\?\.focus\(\)\)/;
+assert.match(read('pitch/lesson/field.tsx'), focusListener);
+assert.doesNotMatch(lessonSource.replace(focusListener, ''), /\.focus\s*\(|requestLessonFocus\s*\(/);
+assert.match(read('pitch/lesson/pane.tsx'), /testID="lesson-invite"[^>]*onPress=\{requestLessonFocus\}/);
+const { onLessonFocus, requestLessonFocus } = await import('../native/src/pitch/lesson/focus.ts');
+let focused = 0;
+const unsubscribe = onLessonFocus(() => { focused++; });
+assert.equal(focused, 0, 'subscribing must not open the keyboard');
+requestLessonFocus();
+assert.equal(focused, 1, 'a tap focuses the existing lesson input once');
+unsubscribe();
+requestLessonFocus();
+assert.equal(focused, 1, 'leaving the lesson removes the focus handler');
 assert.equal(lessonSource.split('pitch-lesson.askPitchLesson').length, 3, 'one call site (plus its comment)');
 assert.equal(pitchFiles('pitch').filter(f => /rpc[^\n]*\('pitch-lesson\.ask/.test(read(f))).length, 1);
 assert.match(shell, /lesson: showLesson/);

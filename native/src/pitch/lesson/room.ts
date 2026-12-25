@@ -1,4 +1,5 @@
-import type { LessonAnswer } from '@/lib/mechanics/lesson-turn';
+import type { LessonAnswer, LessonLine } from '@/lib/mechanics/lesson-turn';
+import type { LectureKey } from '~/pitch/lesson/course';
 import { EMPTY_LESSON, lessonHistory, lessonReduce, type LessonEvent, type LessonState } from '~/pitch/lesson/state';
 
 /**
@@ -10,7 +11,7 @@ export type LessonReplyWire =
   | { ok: true; requestId: string; answer: LessonAnswer; left: number | null }
   | { ok: true; requestId: string; blocked: string; why: string; to: string | null }
   | { ok: false; to: string };
-export type LessonAskWire = { requestId: string; text: string; state: Pick<LessonState, 'target' | 'conditions'>; history: LessonState['lines'] };
+export type LessonAskWire = { requestId: string; text: string; state: Pick<LessonState, 'target' | 'conditions'>; history: LessonLine[] };
 type Env = {
   ask: (a: LessonAskWire) => Promise<LessonReplyWire>;
   /** 계정 세대 — 보낼 때와 다르면 앞사람의 답 */
@@ -22,9 +23,21 @@ type Env = {
   onBlocked: () => void;
   /** 로그인이 풀렸다 */
   onClosed: (to: string) => void;
+  /**
+   * 이 계정이 이 강의를 마쳤나(PITCH-LESSON-01) — 마치지 않은 강의 뒤의 코치 말은 앞말에 싣지 않는다. 주지 않으면 예전처럼 모두 싣는다.
+   * 배움의 규칙일 뿐 서버 권한이 아니다(서버 검사는 그대로).
+   */
+  open?: (key: LectureKey) => boolean;
 };
 /** 다시 보내면 될 막힘(나머지는 이용 조건) */
 const AGAIN = new Set(['outage', 'busy', 'bad']);
+/** 쓸 만큼 썼다는 막힘 — 지금 기다리는 질문이 마지막 자리 · 이달 예약을 쥐고 있어도 이렇게 읽힌다(서버는 답을 부르기 전에 자리를 잡는다) */
+const USED_UP = new Set(['daily', 'budget']);
+/**
+ * 이용 상태를 새로 읽었더니 막혀 있다 — 기다리던 질문을 거둘 까닭인가. 동의를 거둠 · 나이 · 이용권 · 잠김 · 모르는 까닭이면 거둔다(늦게 온 답을 쓰지 않는다).
+ * 한도(daily · budget)로는 거두지 않는다: 자리를 이미 받은 질문의 답은 값을 치른 것이고, 자리가 없었다면 서버가 거절해 그 까닭이 그대로 보인다.
+ */
+export const dropsPending = (ai: { ready: boolean; why?: string }): boolean => !ai.ready && !USED_UP.has(ai.why ?? '');
 export const LESSON_LATE_TEXT = '답이 늦어지고 있어요. 다시 보내 주세요.';
 export const LESSON_LOST_TEXT = '질문을 보내지 못했어요. 다시 보내 주세요.';
 
@@ -42,7 +55,7 @@ export function createLessonRoom(env: Env) {
     if (!text || state.pending) return;
     const requestId = env.newId();
     const at = env.epoch();
-    const args: LessonAskWire = { requestId, text, state: { target: state.target, conditions: state.conditions }, history: lessonHistory(state) };
+    const args: LessonAskWire = { requestId, text, state: { target: state.target, conditions: state.conditions }, history: lessonHistory(state, env.open) };
     dispatch({ type: 'ask', requestId, text });
     const stop = env.later(() => dispatch({ type: 'fail', requestId, text: LESSON_LATE_TEXT, retry: true, to: null }));
     const mine = () => {

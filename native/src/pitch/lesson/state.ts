@@ -13,13 +13,18 @@ import {
   type LessonTarget,
 } from '@/lib/mechanics/lesson-match';
 import { LESSON_HISTORY_MAX, LESSON_HOLD_TEXT, matchReply, type LessonAnswer, type LessonLine } from '@/lib/mechanics/lesson-turn';
+import { lectureOfDrill, lectureOfTarget, type LectureKey } from '~/pitch/lesson/course';
 
 /**
  * 레슨 화면의 상태(PITCH-FOUR-02-R1 4 · 6절) — 직접 고르기와 대화가 같은 고민 · 조건 하나를 바꾼다. 순수 파일(scripts/native-pitch-four-selftest.mts).
  *
  * 추천은 상태에 담지 않는다. 그릴 때마다 같은 규칙(lib/mechanics/lesson-match.ts)으로 지금 볼 수 있는 드릴에서 고른다(lessonScreen) — 서버 답에
  * 든 목록 · 드릴도 여기서 자격을 다시 본다. 답은 요청 번호가 맞을 때만 받는다: 그새 고민이나 조건을 직접 바꿨거나 계정이 바뀌었으면 버린다.
+ *
+ * 강의 과정(PITCH-LESSON-01): 추천 · 드릴 답의 코치 말에는 그 답을 여는 강의(about)를 붙인다. 강의를 마치기 전에는 화면 · 다음 질문의 앞말에
+ * 싣지 않는다(gate.ts lineShown · lessonHistory). 강의에 이어지지 않은 드릴 답은 'none' — 되묻기 전에는 싣지 않는다.
  */
+export type LessonTalkLine = LessonLine & { about?: LectureKey | 'none' };
 export type LessonMode = 'issue' | 'element';
 export type LessonState = {
   mode: LessonMode;
@@ -28,7 +33,7 @@ export type LessonState = {
   target: LessonTarget | null;
   conditions: LessonConditions;
   /** 이 레슨에서 주고받은 말(이 폰에만, 다시 선택하면 비운다) */
-  lines: LessonLine[];
+  lines: LessonTalkLine[];
   pending: { requestId: string; text: string } | null;
   /** 마지막 답의 한 줄 — 추천 답(match)은 화면에 이미 있는 말(이유 · 켠 조건)이라 두지 않는다 */
   note: string | null;
@@ -75,6 +80,17 @@ const flip = (c: LessonConditions, key: ConditionKey): LessonConditions => ({ ..
 const byHand = (s: LessonState): LessonState => ({ ...s, pending: null, note: null, options: [], focus: null, problem: null, lines: dropOpen(s) });
 /** 답을 못 받은 마지막 말은 뺀다 */
 const dropOpen = (s: LessonState) => (s.pending ? s.lines.slice(0, -1) : s.lines);
+/** 이 답을 여는 강의 — 추천 · 드릴 답만(되묻기 · 레슨 밖 · 통증은 잠그지 않는다) */
+export function answerLecture(a: LessonAnswer): LectureKey | 'none' | null {
+  if (a.kind !== 'match' && a.kind !== 'drill') return null;
+  const t = a.state.target;
+  if (t) return lectureOfTarget(t) ?? 'none';
+  return a.kind === 'drill' ? (lectureOfDrill(a.drill) ?? 'none') : null;
+}
+const coachLine = (a: LessonAnswer): LessonTalkLine => {
+  const about = answerLecture(a);
+  return about ? { role: 'coach', text: a.reply, about } : { role: 'coach', text: a.reply };
+};
 
 export function lessonReduce(s: LessonState, e: LessonEvent): LessonState {
   switch (e.type) {
@@ -100,7 +116,7 @@ export function lessonReduce(s: LessonState, e: LessonEvent): LessonState {
       const a = e.answer;
       /* 통증을 말한 흐름은 다시 선택할 때까지 멈춘 채다 — 이어진 말의 추천 · 드릴 설명을 받지 않는다 */
       if (s.stopped) return { ...s, pending: null, problem: null, lines: s.note ? [...s.lines, { role: 'coach', text: s.note }] : s.lines };
-      const base: LessonState = { ...s, pending: null, problem: null, note: (a.kind !== 'match' && a.reply) || null, options: [], focus: null, lines: a.reply ? [...s.lines, { role: 'coach', text: a.reply }] : s.lines };
+      const base: LessonState = { ...s, pending: null, problem: null, note: (a.kind !== 'match' && a.reply) || null, options: [], focus: null, lines: a.reply ? [...s.lines, coachLine(a)] : s.lines };
       if (a.kind === 'scope') return { ...base, options: s.options, focus: s.focus };
       if (a.kind === 'pain') return { ...base, stopped: true };
       const next = { ...base, target: a.state.target, conditions: a.state.conditions };
@@ -117,8 +133,15 @@ export function lessonReduce(s: LessonState, e: LessonEvent): LessonState {
   }
 }
 
-/** 다음 질문에 붙일 앞말 */
-export const lessonHistory = (s: LessonState): LessonLine[] => s.lines.slice(-LESSON_HISTORY_MAX);
+/**
+ * 다음 질문에 붙일 앞말 — 역할 · 글만. open 을 주면 아직 마치지 않은 강의 뒤의 코치 말과 강의에 이어지지 않은 드릴 답('none')은 싣지 않는다
+ * (잠긴 답을 앞말로 다시 보내지 않게). 주지 않으면 예전 그대로 모두.
+ */
+export const lessonHistory = (s: LessonState, open?: (key: LectureKey) => boolean): LessonLine[] =>
+  s.lines
+    .filter((l) => !open || !l.about || (l.about !== 'none' && open(l.about)))
+    .slice(-LESSON_HISTORY_MAX)
+    .map(({ role, text }) => ({ role, text }));
 
 export type LessonRoomView = { library: readonly LessonLibraryRow[]; hold: LessonHold | null; cap: LessonLevel | null };
 export type LessonScreenView = {

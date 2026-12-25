@@ -1,5 +1,5 @@
 import type { Href } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef, type ComponentRef } from 'react';
 import { ActivityIndicator, Keyboard, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, { KeyboardState, useAnimatedKeyboard, useAnimatedReaction, useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +13,7 @@ import { Icon } from '~/shell/icon';
 import { Press } from '~/shell/press';
 import { pushOpen } from '~/shell/release';
 import { sinkerLessonDock, sinkerLessonHeld, sinkerLessonLift } from '~/shell/tab-bar-compact';
+import { onLessonFocus } from './focus';
 import { setLessonDraft, useLessonDraft } from './store';
 
 export type LessonAiView = { ready: true; left: number } | { ready: false; why: string; text: string; to: string | null };
@@ -93,6 +94,9 @@ export function LessonField({ on, bottom, ai, busy, onHeight, onSend, onTab }: {
   const words = useAnimatedStyle(() => ({ opacity: Math.max(0, (lessonField(sinkerLessonDock.value) - 0.55) / 0.45) }));
 
   const ready = ai.ready;
+  /* 위의 '투구할 때 어떤 점이 궁금하세요?'를 누르면 이 칸에 커서를 둔다 — 보일 때만, 보내지는 않는다 */
+  const input = useRef<ComponentRef<typeof TextInput>>(null);
+  useEffect(() => (on && ready ? onLessonFocus(() => input.current?.focus()) : undefined), [on, ready]);
   const can = ready && !busy && draft.trim() !== '';
   const send = () => {
     if (!can) return;
@@ -114,6 +118,7 @@ export function LessonField({ on, bottom, ai, busy, onHeight, onSend, onTab }: {
           {ready ? (
             <>
               <TextInput
+                ref={input}
                 testID="lesson-input"
                 value={draft}
                 onChangeText={setLessonDraft}
